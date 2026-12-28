@@ -6,7 +6,7 @@ import android.view.View
 import android.os.SystemClock
 import kotlin.math.*
 
-const val MINT=0xffffd064.toInt()
+const val MINT=0xffffcc74.toInt()
 const val WHITE=0xfff5f1e8.toInt()
 const val INK=0xff101213.toInt()
 
@@ -31,6 +31,10 @@ class Badge(context:Context,val kind:String):View(context){
         c.scale(f,f)
         p.color=if(lit)MINT else WHITE
         p.style=Paint.Style.STROKE;p.strokeWidth=1.7f;p.strokeCap=Paint.Cap.ROUND
+        if(kind=="gallery"||kind=="flip"){
+            p.style=Paint.Style.FILL;p.color=0xff24262a.toInt();c.drawCircle(0f,0f,23f,p)
+            p.style=Paint.Style.STROKE;p.color=WHITE
+        }
         when(kind){
             "mark"->{
                 val a=1f-(scaleX.coerceIn(0f,1f))
@@ -67,7 +71,7 @@ class Badge(context:Context,val kind:String):View(context){
                 p.style=Paint.Style.FILL;c.drawCircle(0f,0f,2.7f,p)
             }
             "shutter"->{
-                p.strokeWidth=1.6f;p.color=WHITE;c.drawCircle(0f,0f,21f,p)
+                p.strokeWidth=1.25f;p.color=MINT;c.drawCircle(0f,0f,21f,p);p.color=WHITE
                 p.style=Paint.Style.FILL;c.drawCircle(0f,0f,17.6f,p)
             }
             "help"->{
@@ -80,7 +84,8 @@ class Badge(context:Context,val kind:String):View(context){
 }
 
 class Finder(ctx:Context):View(ctx){
-    var showGrid=true
+    var layoutId=1
+    var reverse=false
     var proposal:Crop?=null
     var guiding=true
     var locked=false
@@ -94,9 +99,13 @@ class Finder(ctx:Context):View(ctx){
         val dp=resources.displayMetrics.density
         p.style=Paint.Style.STROKE;p.strokeWidth=dp*.65f
         p.color=0x66ffffff
-        if(showGrid)for(i in 1..2){
-            c.drawLine(w*i/3,0f,w*i/3,h,p);c.drawLine(0f,h*i/3,w,h*i/3,p)
-        }
+        val target=proposal
+        c.save()
+        if(target!=null)c.translate(w*target.left/W,h*target.top/H)
+        val size=if(target==null)1f else .7f
+        drawGuide(c,w*size,h*size,layoutId,reverse,0x44000000,dp*1.8f)
+        drawGuide(c,w*size,h*size,layoutId,reverse,0xcaffffff.toInt(),dp*.83f)
+        c.restore()
         val cx=w/2;val cy=h/2
         proposal?.let{crop->
             val x=crop.left*w/W;val y=crop.top*h/H
@@ -117,7 +126,7 @@ class Finder(ctx:Context):View(ctx){
             p.clearShadowLayer()
         }
         tilt?.let{t->
-            if(showGrid&&abs(t)<25){
+            if(layoutId!=0&&abs(t)<25){
                 c.save();c.translate(cx,cy);c.rotate(-t)
                 p.color=if(abs(t)<3)MINT else WHITE;p.strokeWidth=1.5f*dp
                 c.drawLine(-w*.042f,0f,w*.042f,0f,p);c.restore()

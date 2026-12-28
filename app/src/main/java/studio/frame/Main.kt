@@ -29,7 +29,9 @@ class Main:Activity(),SensorEventListener {
     private var captureMirror=false
     var guide=true
     var auto=true
-    var grid=true
+    var cameraStock=0
+    var cameraMix=85
+    private var capturedLook=Grade()
     var tutorial=false
     var tried=false
     var cameraGranted=false
@@ -145,7 +147,7 @@ class Main:Activity(),SensorEventListener {
     fun root(name:String):LinearLayout {
         release();page=name
         val r=row(true)
-        r.setBackgroundColor(ink);val inset=dp(if(name=="live")8 else 13);r.setPadding(inset,0,inset,dp(6))
+        r.setBackgroundColor(ink);val inset=dp(if(name=="live")6 else 10);r.setPadding(inset,0,inset,dp(6))
         val frame=FrameLayout(this)
         frame.setBackgroundColor(ink)
         frame.setOnApplyWindowInsetsListener{v,i->
@@ -163,7 +165,8 @@ class Main:Activity(),SensorEventListener {
         window.statusBarColor=ink;window.navigationBarColor=ink
         if(Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false)
         guide=prefs.getBoolean("guide",true)
-        grid=prefs.getBoolean("grid",true)
+        cameraStock=prefs.getInt("cameraStock",0).coerceIn(stocks.indices)
+        cameraMix=prefs.getInt("cameraMix",85).coerceIn(0,100)
         auto=prefs.getBoolean("auto",true)
         page="live"
     }
@@ -239,7 +242,7 @@ class Main:Activity(),SensorEventListener {
         val heads=listOf("Find a subject","Line up the shot","Make it yours")
         val tips=listOf("A gold dot marks the subject. Tap anywhere to choose a different one.",
             "Pan until the dot meets the fixed centre guide. Hold still for auto zoom or pinch to take control.",
-            "Try Auto or drag the sliders. Hold to compare. Save a copy before going back to the camera.")
+            "Choose Guides and Film before shooting. After capture, drag the divider in Compare and save a copy.")
         card.slot(label("0${step+1} / 03     "+heads[step],16,MINT,true),30)
         card.slot(label(tips[step],14,WHITE,true),78)
         card.slot(row().apply{
@@ -278,7 +281,7 @@ class Main:Activity(),SensorEventListener {
         mark.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(550).setInterpolator(android.view.animation.OvershootInterpolator()).start()
         val top=row()
         top.addView(mark,dp(42),dp(48))
-        top.slot(label("FRAME.",20,cream,true).apply{typeface=Typeface.DEFAULT_BOLD},48)
+        top.slot(label("FRAME",17,cream,true).apply{typeface=Typeface.DEFAULT_BOLD;letterSpacing=.15f},48)
         val smart=label("Auto zoom",13).apply{
             setOnClickListener{
                 if(scouting){reset();return@setOnClickListener}
@@ -286,34 +289,54 @@ class Main:Activity(),SensorEventListener {
                 setTextColor(if(auto)MINT else sand);text=if(auto)"Auto zoom" else "Zoom off";reset()
             }
         }
-        top.addView(smart,dp(86),dp(48))
-        lateinit var gridButton:Badge
-        gridButton=badge("grid","Switch grid",grid){
-            grid=!grid;gridButton.lit=grid;gridButton.invalidate()
-
-            finder.showGrid=grid;finder.invalidate()
-            prefs.edit().putBoolean("grid",grid).apply()
-        }
-        top.addView(gridButton,dp(48),dp(48))
+        smart.background=pill(0xff202226.toInt());top.addView(smart,dp(94),dp(34))
+        val v=TextureView(this)
+        v.setLayerPaint(monitor(cameraStock,cameraMix))
         top.addView(badge("help","Replay tutorial"){tour()},dp(48),dp(48))
         r.slot(top,52)
         val holder=FrameLayout(this)
         r.slot(holder,0,1f)
-        finder=Finder(this).apply{showGrid=grid;guiding=guide}
+        finder=Finder(this).apply{
+            layoutId=prefs.getInt("layoutGuide",if(prefs.getBoolean("grid",true))1 else 0).coerceIn(guides.indices)
+            reverse=prefs.getBoolean("reverseGuide",false);guiding=guide
+        }
         overlay=FrameLayout(this)
         tip=label("Opening camera…",15,cream)
-        r.slot(tip,46)
+        tip.textSize=13f;tip.setTextColor(sand)
+        r.slot(tip,35)
+        val layoutLabel=label("",14,cream)
+        val stockLabel=label("",14,cream)
+        fun showSelection(){
+            layoutLabel.text=guides[finder.layoutId].first
+            stockLabel.text=stocks[cameraStock]+if(cameraStock>0)"   $cameraMix%" else ""
+            finder.invalidate()
+        }
+        fun menuItem(name:String,value:TextView,isFilm:Boolean)=row(true).apply{
+            contentDescription=name
+            slot(label(name.uppercase(),10,MINT),18);slot(value,21)
+            setOnClickListener{if(!busy){
+                if(tutorial)endTour()
+                collection(v,isFilm,::showSelection)
+            }}
+        }
+        showSelection()
+        val menu=row()
+        menu.background=pill(0xff1c1e22.toInt()).apply{cornerRadius=dp(15).toFloat()}
+        menu.slot(menuItem("Guides",layoutLabel,false),49)
+        menu.addView(View(this).apply{setBackgroundColor(0x33ffffff)},dp(1),dp(27))
+        menu.slot(menuItem("Film",stockLabel,true),49)
+        r.slot(menu,51)
         val photo=button("Photo"){}
         val guided=button("Director"){}
         val scout=button("Scout"){}
 
         fun refresh(){
-            photo.setTextColor(if(guide)sand else INK)
-            guided.setTextColor(if(guide&&!scouting)INK else sand)
-            photo.background=if(!guide)pill(WHITE) else null
-            guided.background=if(guide&&!scouting)pill(MINT) else null
-            scout.setTextColor(if(scouting)INK else sand)
-            scout.background=if(scouting)pill(MINT) else null
+            photo.setTextColor(if(guide)sand else MINT)
+            guided.setTextColor(if(guide&&!scouting)MINT else sand)
+            photo.background=if(!guide)pill(0xff373028.toInt()) else null
+            guided.background=if(guide&&!scouting)pill(0xff373028.toInt()) else null
+            scout.setTextColor(if(scouting)MINT else sand)
+            scout.background=if(scouting)pill(0xff373028.toInt()) else null
             smart.visibility=if(guide)View.VISIBLE else View.INVISIBLE
             if(scouting){smart.text="Rescan";smart.setTextColor(MINT);return}
             smart.text=if(auto)"Auto zoom" else "Zoom off"
@@ -347,12 +370,14 @@ class Main:Activity(),SensorEventListener {
         }
         r.slot(row().apply{
             addView(LinearLayout(this@Main).apply{
-                background=pill(0xff202125.toInt());setPadding(dp(3),dp(3),dp(3),dp(3))
+                background=null;setPadding(dp(3),dp(3),dp(3),dp(3))
                 addView(photo,dp(82),dp(38));addView(guided,dp(100),dp(38));addView(scout,dp(82),dp(38))
             },-2,-2)
         },48)
+        listOf(photo,guided,scout).forEach{it.textSize=14f;it.typeface=Typeface.DEFAULT_BOLD}
         val shutter=badge("shutter","Take photograph"){
             if(lens?.ready==true){
+                capturedLook=if(cameraStock==0||cameraMix==0)Grade() else Grade(stock=cameraStock,mix=cameraMix)
                 capturedCrop=if(scouting)finder.proposal else null
                 captureMirror=front
                 if(tutorial){tutorial=false;overlay.removeAllViews();prefs.edit().putBoolean("tour2",true).apply()}
@@ -363,15 +388,14 @@ class Main:Activity(),SensorEventListener {
         }
         r.slot(row().apply{
             slot(FrameLayout(this@Main).apply{
-                addView(badge("gallery","Edit a photo"){picker()},FrameLayout.LayoutParams(dp(56),dp(56),Gravity.CENTER))
+                addView(badge("gallery","Edit a photo"){picker()},FrameLayout.LayoutParams(dp(50),dp(50),Gravity.CENTER))
             },74)
             slot(shutter,84)
             slot(FrameLayout(this@Main).apply{
-                addView(badge("flip","Switch camera"){front=!front;live()},FrameLayout.LayoutParams(dp(56),dp(56),Gravity.CENTER))
+                addView(badge("flip","Switch camera"){front=!front;live()},FrameLayout.LayoutParams(dp(50),dp(50),Gravity.CENTER))
             },74)
         },92)
         refresh()
-        val v=TextureView(this)
         val local=finder
         director=Director();locked=false;tap=null;tutorial=false
         gestures(v)
@@ -572,7 +596,7 @@ class Main:Activity(),SensorEventListener {
         return out
     }
     fun openPhoto(data:ByteArray,rotation:Int,fromGallery:Boolean=false){
-        if(fromGallery)capturedCrop=null
+        if(fromGallery){capturedCrop=null;capturedLook=Grade()}
         imported=fromGallery;learned=false;originalSaved=false;savedGrade=null
         release();angle=rotation;page="decoding";busy=true;if(!imported)tip.text="Preparing the photo…"
         worker.execute{
@@ -599,7 +623,7 @@ class Main:Activity(),SensorEventListener {
                     busy=false
                     if(out!=null){
                         original=data;preview=out.first;refreshAuto();autoSummary=out.second.summary;undo.clear();redo.clear();group=0;band=0
-                        grade=Grade();mode=0;wheel=1;editMode=0;review()
+                        grade=capturedLook;mode=0;wheel=1;editMode=0;review()
                     }else{toast("Couldn’t open this photo.");if(active)live() else page="live"}
                 }
             }
@@ -694,7 +718,7 @@ class Main:Activity(),SensorEventListener {
                             refreshAuto();toast("Tap Auto to apply");review()
                         }.setNegativeButton("Cancel",null).show()
                     else->android.app.AlertDialog.Builder(this).setTitle("Editing tips")
-                        .setMessage("Swipe the tool row for more panels. Scroll through sliders and double-tap a label to reset. Drag a wheel or curve directly. Pinch for detail and hold the preview for the original.")
+                        .setMessage("Choose a tool below the photo. Scroll through sliders and double-tap a label to reset. Drag a wheel or curve directly. Pinch for detail and hold the preview for the original.")
                         .setPositiveButton("Done",null).show()
                 }
             }.show()
@@ -712,7 +736,7 @@ class Main:Activity(),SensorEventListener {
         val base=preview?:return
         val r=root("review")
         val image=PhotoView(this,base).apply{show(latest?:base);contentDescription="Photo preview"}
-        val hist=Histogram(this).apply{visibility=if(prefs.getBoolean("hist",false))View.VISIBLE else View.GONE}
+        val hist=Histogram(this).apply{visibility=if(prefs.getBoolean("hist",true))View.VISIBLE else View.GONE}
         val top=row()
         top.slot(badge("back","Back to camera"){leave()},46)
         val back=badge("undo","Undo"){move(undo,redo)}
@@ -742,15 +766,19 @@ class Main:Activity(),SensorEventListener {
                     1->chooseFolder(edited)
                     else->save(false)
                 }}.show()
-        }.apply{textSize=14f;background=pill(MINT)},dp(73),dp(34))
+        }.apply{textSize=14f;background=pill(MINT);typeface=Typeface.DEFAULT_BOLD},dp(73),dp(34))
         r.slot(top,52)
         val pane=FrameLayout(this)
         pane.setBackgroundColor(0xff090a0b.toInt())
         pane.addView(image,FrameLayout.LayoutParams(-1,-1))
-        pane.addView(hist,FrameLayout.LayoutParams(dp(126),dp(60),Gravity.END or Gravity.TOP).apply{
+        if(mode!=3)pane.addView(hist,FrameLayout.LayoutParams(dp(126),dp(60),Gravity.END or Gravity.TOP).apply{
             topMargin=dp(8);marginEnd=dp(8)
         })
         r.slot(pane,0,1f)
+        if(mode==3){
+            hist.contentDescription="Edited image histogram"
+            r.slot(hist,61)
+        }
         render(image,base,hist)
         val hint="Hold for original"
         val status=label(if(editMode==1)autoSummary else hint,13,sand).apply{
@@ -758,37 +786,45 @@ class Main:Activity(),SensorEventListener {
         }
         image.compare={on->status.text=if(on)"Original" else if(editMode==1)autoSummary else hint}
         val navigation=row()
-        listOf("Looks","Adjust","Relight","Compare").forEachIndexed{i,title->
+        listOf("Adjust","Relight","Compare").forEachIndexed{i,title->
+            val selectedTab=listOf(0,2,3)[i]==mode
             navigation.slot(button(title){
-                mode=listOf(1,0,2,3)[i];review()
+                mode=listOf(0,2,3)[i];review()
             }.apply{
                 textSize=14f
-                if(mode==listOf(1,0,2,3)[i]){setTextColor(INK);background=pill(MINT);typeface=Typeface.DEFAULT_BOLD}
+                setTextColor(if(selectedTab)MINT else sand)
+                if(selectedTab){background=pill(0xff373028.toInt());typeface=Typeface.DEFAULT_BOLD}
             },37)
         }
-        r.slot(navigation,55)
+        navigation.background=pill(0xff191b1e.toInt())
+        navigation.setPadding(dp(4),0,dp(4),0)
+        r.slot(navigation,46)
         if(mode!=0){
-            special(mode,r,pane,image,hist,base,auto={val old=grade;grade=autoValues;remember(old);editMode=1;review()})
+            special(mode,r,pane,image,hist,base,auto={val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix);remember(old);editMode=1;review()})
             return
         }
         if(editMode==1)r.slot(status,32)
         val autoButton=button(if(learning)"✦  My Auto" else "✦  Auto"){
-            val old=grade;grade=autoValues;remember(old);editMode=1;review()
+            val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix);remember(old);editMode=1;review()
         }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(0xff41351f.toInt())}
         val tools=row()
-        val scroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(tools)}
+        fun item(icon:View,name:String,on:Boolean)=row(true).apply{
+            contentDescription=name
+            addView(icon,dp(32),dp(30))
+            slot(label(name,10,if(on)MINT else sand).apply{letterSpacing=0f;setSingleLine()},18)
+        }
+        autoButton.text="✦";autoButton.textSize=20f
+        tools.slot(item(autoButton,if(learning)"My Auto" else "Auto",true).apply{
+            setOnClickListener{autoButton.performClick()}
+        },56)
         groups.forEachIndexed{i,t->
             val tab=Category(this,i,i==group)
-            tab.contentDescription=t
-            tab.setOnClickListener{if(!busy){group=i;review()}}
-            tools.addView(tab,LinearLayout.LayoutParams(dp(if(i==group)95 else 40),dp(40)).apply{marginEnd=dp(6)})
-            if(i==group)scroll.post{scroll.scrollTo(max(0,tab.left-(scroll.width-tab.width)/2),0)}
+            tools.slot(item(tab,t,i==group).apply{
+                isSelected=i==group
+                setOnClickListener{if(!busy){group=i;review()}}
+            },56)
         }
-        r.slot(row().apply{
-            addView(autoButton,dp(if(learning)90 else 71),dp(40))
-            addView(View(this@Main),dp(5),1)
-            slot(scroll,40)
-        },54)
+        r.slot(tools,62)
         r.slot(View(this).apply{setBackgroundColor(0xff303337.toInt())},1)
         val panel=row(true)
         panel.setPadding(dp(3),dp(8),dp(5),dp(14))
@@ -858,37 +894,8 @@ class Main:Activity(),SensorEventListener {
             line.addView(name,dp(74),dp(45));line.slot(seek,46);line.addView(value,dp(38),dp(45))
             body.slot(line,46)
         }
-        if(tab==1){
-            val cards=row()
-            val rail=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(cards)}
-            val thumb=Bitmap.createScaledBitmap(base,86,108,true)
-            val pixels=IntArray(86*108);thumb.getPixels(pixels,0,86,0,0,86,108)
-            stocks.forEachIndexed{i,t->
-                val card=row(true)
-                val active=grade.stock==i
-                val preview=ImageView(this)
-                val setting=grade.copy(stock=i,mix=if(grade.mix==0)85 else grade.mix)
-                preview.setImageBitmap(Bitmap.createBitmap(Develop(setting).render(pixels,86,108,0,0,108),86,108,Bitmap.Config.ARGB_8888))
-                preview.scaleType=ImageView.ScaleType.CENTER_CROP
-                preview.background=pill(INK).apply{cornerRadius=dp(10).toFloat()}
-                preview.clipToOutline=true
-                card.background=pill(if(active)MINT else 0xff212226.toInt()).apply{cornerRadius=dp(12).toFloat()}
-                card.setPadding(dp(2),dp(2),dp(2),0)
-                card.slot(preview,82);card.slot(label(t,13,if(active)INK else WHITE),27)
-                card.contentDescription=t
-                card.setOnClickListener{
-                    if(!busy){val old=grade;grade=setting;remember(old);editMode=2;review()}
-                }
-                cards.addView(card,LinearLayout.LayoutParams(dp(76),dp(111)).apply{marginEnd=dp(9)})
-                if(active)rail.post{rail.scrollTo(max(0,card.left-(rail.width-card.width)/2),0)}
-            }
-            body.slot(rail,115)
-            body.slot(label(inspirations[grade.stock],14,sand),35)
-            if(grade.stock!=0)dial("Strength",grade.mix,0,100){grade.copy(mix=it)}
-            else body.slot(button("✦   Auto colour"){auto()}.apply{setTextColor(MINT)},46)
-        }else{
+        run{
             val focus=tab==2
-            hist.visibility=View.GONE
             pane.addView(Proof(this,image,focus){x,y,end->
                 update(grade.copy(x=(x*100).roundToInt(),y=(y*100).roundToInt()),end)
             },FrameLayout.LayoutParams(-1,-1))
@@ -903,10 +910,10 @@ class Main:Activity(),SensorEventListener {
                 body.slot(label(if(grade==Grade())"No adjustments yet" else "Drag to compare   ·   "+stocks[grade.stock],14,sand),42)
                 body.slot(button(if(grade==Grade())"✦   Try Auto" else "Continue editing",true){
                     if(grade==Grade())auto() else{mode=0;review()}
-                },44)
+                }.apply{background=pill(MINT)},44)
             }
         }
-        r.slot(body,when(tab){1->204;2->180;else->96})
+        r.slot(body,if(tab==2)180 else 96)
         appear(body)
     }
     private var exportingEdit=true

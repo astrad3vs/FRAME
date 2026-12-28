@@ -1,6 +1,16 @@
-# FRAME. 0.6 · Android preview
+# FRAME. 0.7 · Android preview
 
-An offline camera and photo editor for Android 10 and newer. The signed 0.6 preview updates 0.5 in place with its existing application ID and signing certificate. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
+An offline camera and photo editor for Android 10 and newer. The signed 0.7 preview updates 0.6 in place with its existing application ID and signing certificate. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
+
+## Before the shutter · 0.7
+
+Open **Guides** below the camera, swipe through the diagrams and tap one for a short shooting tip. Flip rotates the pattern by 180 degrees. Off removes the guide. The selected diagram appears on the camera preview and inside a locked Scout crop. Guides never appear in your JPEG.
+
+The thirteen guides are rule of thirds, golden ratio, frame in frame, golden spiral, symmetry, leading lines, diagonals, triangle, negative space, horizon, portrait, reflection and S curve. These are visual aids. Director and Scout still make their own subject and crop recommendations.
+
+Open **Film** to choose Clean, Chrome, Portra, Coast or Noir and set strength. Both camera selections are remembered. Live colour uses a lightweight hardware colour transform. After capture the full recipe adds tonal detail and effects such as grain. Imported photos start clean. The original JPEG is always available for unfiltered export.
+
+The editor now opens on **Adjust** with all tools visible. **Relight** places a local light. **Compare** gives the edited RGB histogram its own space below the image. The divider changes the view without recalculating the graph. The histogram button hides or restores it. The graph is on by default for new installs and respects your saved preference.
 
 ## Scout · experimental camera mode in 0.6
 
@@ -24,7 +34,7 @@ The second script regenerates CropWeights.kt. Compile checks/CropParity.kt with 
 ## New in 0.5
 
 - The camera has quick 1.5×, 2× and 3× digital zoom buttons where supported. Tap the gold value to reset.
-- **Looks** previews four adjustable interpretations of camera colour and contrast on your photo. Chrome draws on the Fujifilm X100VI, Portra on the Canon EOS R5, Coast on the Sony α7 IV and Noir on the Leica M11 Monochrom. These are creative recipes. No manufacturer profiles or optical simulation are included. Set Noir to 100 for pure monochrome. Clean removes the preset while keeping manual adjustments.
+- **Film** now offers four adjustable interpretations of camera colour and contrast before shooting. Chrome draws on the Fujifilm X100VI, Portra on the Canon EOS R5, Coast on the Sony α7 IV and Noir on the Leica M11 Monochrom. These are creative recipes. No manufacturer profiles or optical simulation are included. Set Noir to 100 for pure monochrome. Clean removes the preset while keeping manual adjustments.
 - **Relight** adjusts a feathered circular region. Move it on the photo and change the brightness and radius. **Compare** has a draggable before/after divider.
 - **Save as…** uses the Android document picker. If gallery export fails the editor retains your changes and offers alternate destinations and a 2 MP retry for edits. The app reports a full destination only for an explicit no-space error. Unsaved edits remain in memory and can be lost if Android terminates the app.
 - Android UI tests used Robolectric with a simulated media provider, including rejected gallery access followed by successful alternate JPEG export. Physical camera and vendor gallery behaviour remain unverified.
@@ -34,7 +44,7 @@ The second script regenerates CropWeights.kt. Compile checks/CropParity.kt with 
 1. Choose **Director**. The white brackets stay fixed. Pan slowly to bring the small gold dot to the centre. A chevron points towards distant suggestions. If the dot disappears, tap the subject or tap the zoom value to start over. The shutter always stays under your control.
 2. Tap **Auto zoom** to disable automatic cropping. A pinch takes over zoom, **Photo** turns off recommendations and **?** replays the tutorial.
 3. Capture a photo or use the gallery icon. Tap **Auto** to start with a suggested grade. You can also start directly in the Light panel. Hold the preview to compare with the original, pinch for detail or tap the histogram icon to inspect the RGB distribution.
-4. Swipe the tool row, then scroll within each panel. Drag a slider, wheel or curve point. Double-tap a slider label to reset it. The arrows undo and redo changes. The three-dot menu has **My looks**, reset and learning controls.
+4. Tap a tool, then scroll within each panel. Drag a slider, wheel or curve point. Double-tap a slider label to reset it. The arrows undo and redo changes. The three-dot menu has **My looks**, reset and learning controls.
 5. **Save** writes to Pictures/FRAME. For an edited capture choose the original JPEG or an edited copy. To keep both, save twice. An imported image is always exported as a new JPEG. Wait for confirmation before leaving the editor.
 
 | Panel | Adjustments |
@@ -62,6 +72,8 @@ There are 52 values. Hue needs a nonzero tone amount. The look decoder accepts o
 The app has no network permission. It uses Camera2, conventional sRGB processing and JPEG output. The preview is downsampled. Edited export processes strips up to 13 MP or a lower memory-dependent limit. Pixel-scale detail can differ across sizes. Digital zoom cannot restore missing sensor detail.
 
 ## Checks
+
+- checks/Layout7.java is a Robolectric 4.14.1 / JUnit 4 regression test. Use the application classes, LiteRT, Android SDK stubs and Robolectric native graphics with a test.jpg fixture in the working directory. It selects every guide, verifies Flip and Film selection and compares the actual histogram pixels at three divider positions on Android API 33. It also checks hiding and restoring the histogram.
 
 - Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The 119 JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries. A second test replays 24 synthetic pans with random noise and brightness variation across 792 frames.
 - Run `python checks/models.py path/to/FRAME.apk path/to/person.jpg` with ai-edge-litert, Pillow and NumPy. Use a clear photo containing a person. This loads both models directly from the APK and checks model outputs, repeated inference and variants of the image.

@@ -1,0 +1,160 @@
+package studio.frame
+
+import android.content.Context
+import android.graphics.*
+import android.view.*
+import android.widget.*
+import kotlin.math.*
+
+val guides=listOf(
+    "Off" to "Hide composition lines for a clean view.",
+    "Thirds" to "Place eyes or a point of interest at an intersection.",
+    "Golden ratio" to "Align your subject with a 38% or 62% crossing.",
+    "Frame in frame" to "Use a doorway or branches as a natural border.",
+    "Golden spiral" to "Lead the eye along a curve to the small end.",
+    "Symmetry" to "Balance both halves around the central axis.",
+    "Leading lines" to "Line up a road or path toward the vanishing point.",
+    "Diagonals" to "Follow the sloping lines to create movement.",
+    "Triangle" to "Group three subjects near the three corners.",
+    "Negative space" to "Place the subject in the ring. Leave the rest quiet.",
+    "Horizon" to "Match the horizon to the line to leave room for sky.",
+    "Portrait" to "Match the eyes to the bar and leave space above.",
+    "Reflection" to "Split a scene and its reflection along the middle.",
+    "S curve" to "Follow a winding road or river through the scene."
+)
+
+fun drawGuide(c:Canvas,w:Float,h:Float,id:Int,flip:Boolean,ink:Int,stroke:Float){
+    if(id==0||w<=0||h<=0)return
+    c.save();c.clipRect(0f,0f,w,h)
+    if(flip)c.scale(-1f,-1f,w/2,h/2)
+    val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=ink;style=Paint.Style.STROKE;strokeWidth=stroke;strokeCap=Paint.Cap.ROUND}
+    fun line(x:Float,y:Float,u:Float,v:Float)=c.drawLine(x*w,y*h,u*w,v*h,p)
+    fun ring(x:Float,y:Float,r:Float)=c.drawCircle(x*w,y*h,r*min(w,h),p)
+    when(id){
+        1,2->{val a=if(id==1)1/3f else .381966f
+            for(i in listOf(a,1-a)){line(i,0f,i,1f);line(0f,i,1f,i)}}
+        3->{c.drawRect(.14f*w,.13f*h,.86f*w,.87f*h,p)
+            for(i in listOf(.14f,.86f))for(j in listOf(.13f,.87f))
+                line(i,j,if(i<.5f)0f else 1f,if(j<.5f)0f else 1f)}
+        4->{
+            val path=Path()
+            for(i in 0..240){
+                val a=4*PI*i/240
+                val r=min(w*.64,h*.52)*1.61803399.pow(-2*a/PI)
+                val x=(w*.34+r*cos(a)).toFloat();val y=(h*.36+r*sin(a)).toFloat()
+                if(i==0)path.moveTo(x,y) else path.lineTo(x,y)
+            }
+            c.drawPath(path,p)
+        }
+        5->{line(.5f,0f,.5f,1f);for(i in 1..7)line(.46f,i/8f,.54f,i/8f)}
+        6->{for(i in listOf(0f,1f)){line(i,1f,.5f,.36f);line(i,.05f,.5f,.36f)};ring(.5f,.36f,.045f)}
+        7->{line(0f,1f,1f,0f);line(0f,.6f,.6f,0f);line(.4f,1f,1f,.4f)}
+        8->{line(.5f,.17f,.13f,.8f);line(.13f,.8f,.87f,.8f);line(.87f,.8f,.5f,.17f)}
+        9->{ring(.25f,.68f,.14f);line(.5f,0f,.5f,1f)}
+        10->{line(0f,.7f,1f,.7f);line(.5f,.66f,.5f,.74f)}
+        11->{c.drawOval(.26f*w,.13f*h,.74f*w,.61f*h,p);line(.15f,.35f,.85f,.35f)
+            c.drawPath(Path().apply{moveTo(.05f*w,h);quadTo(.5f*w,.32f*h,.95f*w,h)},p)}
+        12->{line(0f,.5f,1f,.5f);ring(.5f,.27f,.12f);ring(.5f,.73f,.12f)}
+        13->c.drawPath(Path().apply{moveTo(w*.73f,0f);cubicTo(-w*.87f,h*.45f,1.87f*w,.55f*h,w*.27f,h)},p)
+    }
+    c.restore()
+}
+class Pattern(ctx:Context,val index:Int,val flipped:Boolean,val selected:Boolean):View(ctx){
+    override fun onDraw(c:Canvas){
+        val d=resources.displayMetrics.density
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=if(selected)MINT else 0xff34383b.toInt()}
+        c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),8*d,8*d,p)
+        c.translate(6*d,6*d)
+        if(index==0){p.strokeWidth=d*1.5f;p.color=WHITE;c.drawLine(0f,height-12*d,width-12*d,0f,p)}
+        else drawGuide(c,width-12*d,height-12*d,index,flipped,if(selected)INK else WHITE,d*1.15f)
+    }
+}
+
+// A low latency colour approximation on the preview surface. The JPEG uses Develop.
+fun monitor(stock:Int,mix:Int):Paint?{
+    if(stock==0||mix==0)return null
+    val t=mix*.01f
+    val (contrast,saturation)=when(stock){1->1.12f to .78f;2->.94f to 1.08f;3->1.17f to 1.2f;else->1.24f to 0f}
+    val k=1+(contrast-1)*t
+    val offset=when(stock){1->floatArrayOf(5f,4f,1f);2->floatArrayOf(12f,4f,-4f);3->floatArrayOf(-5f,1f,10f);else->FloatArray(3)}
+    val matrix=ColorMatrix().apply{setSaturation(1+(saturation-1)*t)}
+    val m=ColorMatrix().array
+    for(i in 0..2){m[i*6]=k;m[5*i+4]=128*(1-k)+t*offset[i]}
+    matrix.postConcat(ColorMatrix(m))
+    return Paint().apply{colorFilter=ColorMatrixColorFilter(matrix)}
+}
+
+fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
+    val sheet=android.app.Dialog(this)
+    sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
+    val box=row(true)
+    box.setPadding(dp(16),dp(12),dp(16),dp(22))
+    box.background=pill(0xff191b1e.toInt()).apply{cornerRadius=dp(23).toFloat()}
+    val thumb=if(film)camera.getBitmap(90,120) else null
+    val pixels=IntArray(90*120)
+    thumb?.getPixels(pixels,0,90,0,0,90,120)
+    val desc=label("",14,sand,true)
+    val cards=row()
+    val rail=HorizontalScrollView(this).apply{addView(cards);isHorizontalScrollBarEnabled=false}
+    val slider=SeekBar(this)
+    val count=if(film)stocks.size else guides.size
+    val title=label("",18,WHITE,true).apply{typeface=Typeface.DEFAULT_BOLD}
+    fun rebuild(){
+        val selected=if(film)cameraStock else finder.layoutId
+        title.text=if(film)"Film  /  "+stocks[selected] else "Composition"
+        desc.text=if(film)inspirations[selected] else guides[selected].second
+        slider.isEnabled=cameraStock!=0
+        cards.removeAllViews()
+        repeat(count){i->
+            val active=selected==i
+            val card=row(true)
+            val name=if(film)stocks[i] else guides[i].first
+            card.contentDescription=name
+            card.isSelected=active
+            val icon=if(film&&thumb!=null)ImageView(this).apply{
+                setImageBitmap(Bitmap.createBitmap(Develop(Grade(stock=i)).render(pixels,90,120,0,0,120),90,120,Bitmap.Config.ARGB_8888))
+                scaleType=ImageView.ScaleType.CENTER_CROP
+                background=pill(INK).apply{cornerRadius=dp(9).toFloat()};clipToOutline=true
+            }else Pattern(this,i,finder.reverse,active)
+            card.setPadding(dp(5),dp(3),dp(5),0)
+            card.slot(icon,if(film)85 else 70)
+            card.slot(label(name,13,if(active)MINT else WHITE),37)
+            card.setOnClickListener{
+                if(film){cameraStock=i;camera.setLayerPaint(monitor(i,cameraMix))}
+                else finder.layoutId=i
+                refresh();rebuild()
+            }
+            cards.addView(card,dp(if(film)85 else 110),-2)
+            if(active)rail.post{rail.smoothScrollTo(max(0,card.left-(rail.width-card.width)/2),0)}
+        }
+    }
+    box.slot(row().apply{
+        slot(title,44)
+        if(!film)addView(button("Flip"){finder.reverse=!finder.reverse;refresh();rebuild()},dp(54),dp(44))
+        addView(button("Done",true){sheet.dismiss()}.apply{background=pill(MINT);textSize=14f},dp(66),dp(34))
+    },50)
+    box.slot(rail,if(film)130 else 116)
+    box.slot(desc,46)
+    if(film){
+        val value=label("$cameraMix%",14,MINT)
+        slider.progress=cameraMix;slider.contentDescription="Film strength"
+        slider.progressTintList=android.content.res.ColorStateList.valueOf(MINT);slider.thumbTintList=slider.progressTintList
+        slider.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(v:SeekBar,n:Int,user:Boolean){
+                if(user){cameraMix=n;value.text="$n%";camera.setLayerPaint(monitor(cameraStock,n));refresh()}
+            }
+            override fun onStartTrackingTouch(v:SeekBar){}
+            override fun onStopTrackingTouch(v:SeekBar){}
+        })
+        box.slot(row().apply{addView(label("Strength",14),dp(65),dp(45));slot(slider,46);addView(value,dp(50),dp(45))},48)
+    }
+    rebuild()
+    sheet.setContentView(box)
+    sheet.window?.apply{
+        setGravity(Gravity.BOTTOM);setBackgroundDrawableResource(android.R.color.transparent)
+        setDimAmount(.08f);setLayout(-1,-2)
+    }
+    sheet.setOnDismissListener{prefs.edit().putInt("cameraStock",cameraStock).putInt("cameraMix",cameraMix)
+        .putInt("layoutGuide",finder.layoutId).putBoolean("reverseGuide",finder.reverse).apply()}
+    sheet.show();appear(box)
+}

@@ -1,0 +1,87 @@
+import android.view.*;
+import android.content.*;
+import android.database.*;
+import android.net.*;
+import org.robolectric.shadows.ShadowContentResolver;
+import android.graphics.*;
+import android.os.*;
+import android.widget.*;
+import studio.frame.*;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+import java.util.*;
+import java.io.*;
+import java.util.concurrent.TimeUnit;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=33,manifest=Config.NONE,qualifiers="w375dp-h800dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class Layout7 {
+    ArrayList<View> tree(View v){
+        ArrayList<View> list=new ArrayList<>();list.add(v);
+        if(v instanceof ViewGroup) {
+            ViewGroup g=(ViewGroup)v;
+            for(int j=0;j<g.getChildCount();j++) list.addAll(tree(g.getChildAt(j)));
+        }
+        return list;
+    }
+    void settle(){Shadows.shadowOf(Looper.getMainLooper()).idleFor(1,TimeUnit.SECONDS);}
+    @Test public void review() throws Exception {
+        var c=Robolectric.buildActivity(Main.class);c.get().setTheme(android.R.style.Theme_Material_NoActionBar);c.setup();
+        Main m=c.get();
+        m.setCameraGranted(true);m.live();settle();
+        View root=m.getWindow().getDecorView();
+        for(String menu:new String[]{"Guides","Film"}){
+            tap(root,menu);settle();
+            var dlg=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            var sheet=dlg.getWindow().getDecorView();
+            if(menu.equals("Guides")){
+                for(int j=1;j<=13;j++){
+                    var title=CompositionKt.getGuides().get(j).getFirst();
+                    tap(sheet,title);settle();
+                    if(m.getFinder().getLayoutId()!=j)throw new AssertionError(title);
+                }
+                tap(sheet,"Golden ratio");tap(sheet,"Flip");settle();
+                if(!m.getFinder().getReverse())throw new AssertionError("flip");
+                shot(sheet,"Guides");
+            }else{
+                tap(sheet,"Noir");settle();
+                if(m.getCameraStock()!=4)throw new AssertionError("film");
+            }
+            tap(sheet,"Done");settle();
+        }
+        m.setPreview(BitmapFactory.decodeFile("test.jpg"));
+        m.setGrade(new Grade().adjusted(0,20).adjusted(1,35));
+        m.getPrefs().edit().putBoolean("hist",true).apply();
+        m.setMode(3);m.review();settle();Thread.sleep(400);settle();
+        var proof=tree(root).stream().filter(v->v instanceof Proof).findFirst().get();
+        var hist=tree(root).stream().filter(v->v instanceof Histogram).findFirst().get();
+        if(proof.getParent()==hist.getParent())throw new AssertionError("hist overlapping");
+        Bitmap before=null;
+        for(float frac:new float[]{0,.5f,1}){
+            for(int a:new int[]{0,1})proof.dispatchTouchEvent(MotionEvent.obtain(0,0,a,proof.getWidth()*frac,300,0));
+            settle();
+            var b=shot(root,"Compare"+frac);
+            int[] xy=new int[2];hist.getLocationInWindow(xy);
+            Bitmap crop=Bitmap.createBitmap(b,xy[0],xy[1],hist.getWidth(),hist.getHeight());
+            if(before!=null&&!crop.sameAs(before))throw new AssertionError("hist changed");
+            before=crop;
+        }
+        tap(root,"RGB histogram");settle();
+        if(hist.getVisibility()!=View.GONE)throw new AssertionError("hide");
+        tap(root,"RGB histogram");settle();
+        if(hist.getVisibility()!=View.VISIBLE)throw new AssertionError("show");
+        c.pause().stop().destroy();
+    }
+    void tap(View root,String item){
+        tree(root).stream().filter(v->item.equals(v.getContentDescription())||v instanceof TextView&&item.equals(((TextView)v).getText().toString())).findFirst().orElseThrow(()->new AssertionError(item)).performClick();
+    }
+    Bitmap shot(View root,String name)throws Exception{
+        Bitmap b=Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(b));
+        try(FileOutputStream stream=new FileOutputStream(name+".png")){b.compress(Bitmap.CompressFormat.PNG,100,stream);}
+        return b;
+    }
+}

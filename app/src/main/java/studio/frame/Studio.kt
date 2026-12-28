@@ -7,7 +7,7 @@ import android.widget.*
 import kotlin.math.*
 
 val swatches=intArrayOf(0xfffa6a65.toInt(),0xfff59e54.toInt(),0xffffdc66.toInt(),0xff80d982.toInt(),0xff55d9cb.toInt(),0xff65a9ff.toInt(),0xffad8efa.toInt(),0xffed78b2.toInt())
-private const val TRACK=0xff333639.toInt()
+private const val TRACK=0xff292b30.toInt()
 private const val SOFT=0xffb7bcbb.toInt()
 
 class Histogram(ctx:Context):View(ctx){
@@ -41,10 +41,10 @@ class Category(ctx:Context,val index:Int,val selected:Boolean):View(ctx){
         val d=resources.displayMetrics.density
         val p=Paint(Paint.ANTI_ALIAS_FLAG)
         val w=width.toFloat();val h=height.toFloat()
-        p.color=if(selected)WHITE else 0xff292c2f.toInt()
+        p.color=if(selected)0xff373028.toInt() else Color.TRANSPARENT
         c.drawRoundRect(0f,0f,w,h,h/2,h/2,p)
-        c.translate(if(selected)21*d else w/2,h/2);c.scale(d,d)
-        p.color=if(selected)INK else SOFT
+        c.translate(w/2,h/2);c.scale(d,d)
+        p.color=if(selected)MINT else SOFT
         p.style=Paint.Style.STROKE;p.strokeWidth=1.5f;p.strokeCap=Paint.Cap.ROUND
         when(index){
             0->{c.drawCircle(0f,0f,4f,p);repeat(8){c.drawLine(7f,0f,9f,0f,p);c.rotate(45f)}}
@@ -54,7 +54,6 @@ class Category(ctx:Context,val index:Int,val selected:Boolean):View(ctx){
             4->{repeat(3){c.drawCircle(0f,-5f,4.4f,p);c.rotate(120f)}}
             5->{c.drawPath(Path().apply{moveTo(-9f,7f);lineTo(0f,-8f);lineTo(9f,7f);close()},p);c.drawLine(0f,-6f,0f,6f,p)}
         }
-        if(selected){p.style=Paint.Style.FILL;p.textSize=13f;p.isFakeBoldText=true;c.drawText(groups[index],17f,4.7f,p)}
     }
 }
 
@@ -83,7 +82,13 @@ class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Un
         val y=d*40;val x0=15*d;val span=w-2*x0
         val floor=minimum(controlId);val size=maximum(controlId)-floor
         val home=x0+span*(-floor)/size;val x=x0+span*(g[controlId]-floor)/size
-        p.color=TRACK;c.drawRoundRect(0f,y-13*d,w,y+13*d,16*d,16*d,p)
+        p.color=TRACK;c.drawRoundRect(0f,y-12*d,w,y+12*d,8*d,8*d,p)
+        p.color=0x33ffffff;p.strokeWidth=d
+        for(tick in 0..20){
+            val tx=x0+span*tick/20f
+            val dy=if(tick%5==0)5*d else 2*d
+            c.drawLine(tx,y-dy,tx,y+dy,p)
+        }
         val colors=when(controlId){
             6->intArrayOf(0xff6ca7ff.toInt(),0xffe6e0ce.toInt(),0xffefb956.toInt())
             7->intArrayOf(0xff71cd88.toInt(),0xffdadada.toInt(),0xffdb7abc.toInt())
@@ -234,10 +239,11 @@ class Proof(ctx:Context,val photo:PhotoView,val focus:Boolean,val change:(Float,
             c.drawCircle(x,y,9*d,p);p.style=Paint.Style.FILL;c.drawCircle(x,y,3*d,p)
         }else{
             val x=box.left+box.width()*split
+            val grip=x.coerceIn(17*d,max(17*d,width-17*d))
             c.save();c.clipRect(box.left,box.top,x,box.bottom)
             c.drawBitmap(photo.original,null,box,Paint(Paint.FILTER_BITMAP_FLAG));c.restore()
-            c.drawLine(x,box.top,x,box.bottom,p);c.drawCircle(x,box.centerY(),16*d,p)
-            p.color=INK;p.textSize=18*d;p.textAlign=Paint.Align.CENTER;c.drawText("↔",x,box.centerY()+6*d,p)
+            c.drawLine(x,box.top,x,box.bottom,p);c.drawCircle(grip,box.centerY(),16*d,p)
+            p.color=INK;p.textSize=18*d;p.textAlign=Paint.Align.CENTER;c.drawText("↔",grip,box.centerY()+6*d,p)
             for(i in 0..1){
                 val cx=if(i==0)box.left+40*d else box.right-40*d
                 p.color=0xb5111214.toInt()
