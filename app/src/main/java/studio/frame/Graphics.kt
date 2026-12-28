@@ -6,7 +6,7 @@ import android.view.View
 import android.os.SystemClock
 import kotlin.math.*
 
-const val MINT=0xffbbf0cb.toInt()
+const val MINT=0xffffd064.toInt()
 const val WHITE=0xfff5f1e8.toInt()
 const val INK=0xff101213.toInt()
 

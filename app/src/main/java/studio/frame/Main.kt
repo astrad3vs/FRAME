@@ -16,9 +16,9 @@ import kotlin.math.*
 
 @Suppress("DEPRECATION")
 class Main:Activity(),SensorEventListener {
-    val ink=0xff111214.toInt()
+    val ink=0xff0c0d0f.toInt()
     val cream=0xfff3f0e9.toInt()
-    val sand=0xffc9bba5.toInt()
+    val sand=0xffb5b6be.toInt()
     val prefs by lazy {getSharedPreferences("shoot",0)}
     val sensors by lazy {getSystemService(SENSOR_SERVICE) as SensorManager}
     val worker=Executors.newSingleThreadExecutor()
@@ -62,6 +62,7 @@ class Main:Activity(),SensorEventListener {
         }
     }
     var editMode=0
+    var mode=0
     var wheel=1
     private var model:Aesthetic?=null
     private var modelFailed=false
@@ -86,6 +87,10 @@ class Main:Activity(),SensorEventListener {
     }
     override fun onActivityResult(request:Int,result:Int,data:Intent?){
         super.onActivityResult(request,result,data)
+        if(request==51){
+            if(result==RESULT_OK&&page=="review")data?.data?.takeIf{it.scheme=="content"}?.let{writePhoto(exportingEdit,it,false)}
+            return
+        }
         if(request!=23||result!=RESULT_OK)return
         val uri=data?.data?:return
         if(uri.scheme!="content")return
@@ -229,7 +234,7 @@ class Main:Activity(),SensorEventListener {
         card.background=pill(0xf2121616.toInt()).apply{cornerRadius=dp(18).toFloat()}
         card.setPadding(dp(16),dp(12),dp(16),dp(4))
         val heads=listOf("Find a subject","Line up the shot","Make it yours")
-        val tips=listOf("A mint dot marks the subject. Tap anywhere to choose a different one.",
+        val tips=listOf("A gold dot marks the subject. Tap anywhere to choose a different one.",
             "Pan until the dot meets the fixed centre guide. Hold still for auto zoom or pinch to take control.",
             "Try Auto or drag the sliders. Hold to compare. Save a copy before going back to the camera.")
         card.slot(label("0${step+1} / 03     "+heads[step],16,MINT,true),30)
@@ -315,7 +320,27 @@ class Main:Activity(),SensorEventListener {
         photo.setOnClickListener{switch(false)}
         guided.setOnClickListener{switch(true)}
         zoomLabel=label("1×",15,MINT).apply{setOnClickListener{reset()};contentDescription="Reset zoom and guidance"}
-        r.slot(row().apply{slot(photo,40);slot(guided,40);slot(zoomLabel,46)},48)
+        val zoomRow=row()
+        zoomRow.background=pill(0xc0191a1c.toInt())
+        zoomRow.addView(zoomLabel,dp(74),dp(40))
+        val shortcuts=listOf(1.5f,2f,3f).map{z->
+            button(if(z==1.5f)"1.5×" else z.toInt().toString()+"×"){
+                val l=lens?:return@button
+                if(l.ready&&z<=l.maximum){
+                    zoomAnimation?.cancel()
+                    if(l.aim(z)){
+                        locked=true;finder.point=null;finder.locked=true;finder.invalidate();updateZoom()
+                        tip.text="Manual zoom   ·   Tap the gold value to reset"
+                    }
+                }
+            }.apply{textSize=14f;visibility=View.GONE;zoomRow.addView(this,dp(48),dp(40))}
+        }
+        r.slot(row().apply{
+            addView(LinearLayout(this@Main).apply{
+                background=pill(0xff202125.toInt());setPadding(dp(3),dp(3),dp(3),dp(3))
+                addView(photo,dp(100),dp(38));addView(guided,dp(112),dp(38))
+            },-2,-2)
+        },48)
         val shutter=badge("shutter","Take photograph"){
             if(lens?.ready==true){
                 if(tutorial){tutorial=false;overlay.removeAllViews();prefs.edit().putBoolean("tour2",true).apply()}
@@ -342,9 +367,11 @@ class Main:Activity(),SensorEventListener {
             if(page!="live"||!active||!holder.isAttachedToWindow||local!==finder)return@post
             val w=min(holder.width,holder.height*3/4)
             for(child in listOf(v,local))holder.addView(child,FrameLayout.LayoutParams(w,w*4/3,Gravity.CENTER))
+            holder.addView(zoomRow,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply{bottomMargin=dp(12)})
             holder.addView(overlay,FrameLayout.LayoutParams(-1,-1))
             val l=Lens(v,front,{message->
                 if(message.isEmpty()){
+                    shortcuts.forEachIndexed{i,b->if((lens?.maximum?:1f)>=listOf(1.5f,2f,3f)[i])b.visibility=View.VISIBLE}
                     reset();watch(v)
                     if(!prefs.getBoolean("tour2",false))tour()
                 }else{tip.text=message;lens=null}
@@ -445,7 +472,7 @@ class Main:Activity(),SensorEventListener {
             s.lost->"Lost the subject. Tap it to try again."
             low->"Try more light before zooming in"
             q==null->if(noModel)"Basic guide  ·  Tap a subject" else "Tap a subject or try another angle"
-            abs(q.x-W/2)>7||abs(q.y-H/2)>9->if(q.face)"Bring the face to the centre" else if(q.name.isNotBlank()) "Centre the "+q.name else "Pan toward the mint dot"
+            abs(q.x-W/2)>7||abs(q.y-H/2)>9->if(q.face)"Bring the face to the centre" else if(q.name.isNotBlank()) "Centre the "+q.name else "Pan toward the gold dot"
             !s.ready->"Hold still…"
             else->"Framed  ·  Take the shot"
         }
@@ -521,7 +548,7 @@ class Main:Activity(),SensorEventListener {
                     busy=false
                     if(out!=null){
                         original=data;preview=out.first;refreshAuto();autoSummary=out.second.summary;undo.clear();redo.clear();group=0;band=0
-                        grade=Grade();wheel=1;editMode=0;review()
+                        grade=Grade();mode=0;wheel=1;editMode=0;review()
                     }else{toast("Couldn’t open this photo.");if(active)live() else page="live"}
                 }
             }
@@ -585,8 +612,8 @@ class Main:Activity(),SensorEventListener {
                 val actions=android.app.AlertDialog.Builder(this).setTitle(names[i])
                 if(saved!=null)actions.setPositiveButton("Apply"){_,_->
                     val values=saved.split(",").mapNotNull{it.toIntOrNull()}
-                    if(values.size==labels.size||values.size==46){
-                        val old=grade;grade=Grade(values+List(labels.size-values.size){0});remember(old);editMode=2;review()
+                    if(values.size in listOf(46,52,58)){
+                        val old=grade;grade=if(values.size==58)Grade(values.take(52),values[52],values[53],values[54],values[55],values[56],values[57]) else Grade(values+List(labels.size-values.size){0});remember(old);editMode=2;review()
                     }
                 }
                 actions.setNeutralButton(if(saved==null)"Save current" else "Replace…"){_,_->
@@ -594,7 +621,7 @@ class Main:Activity(),SensorEventListener {
                     android.app.AlertDialog.Builder(this).setTitle("Save current adjustments").setView(box)
                         .setPositiveButton("Save"){_,_->
                             val title=box.text.toString().trim().take(35).ifBlank{"Look ${i+1}"}
-                            prefs.edit().putString("lookName$i",title).putString("grade$i",grade.v.joinToString(",")).apply()
+                            prefs.edit().putString("lookName$i",title).putString("grade$i",grade.packed()).apply()
                             toast("Saved "+title)
                         }.setNegativeButton("Cancel",null).show()
                 }.setNegativeButton("Cancel",null).show()
@@ -655,12 +682,15 @@ class Main:Activity(),SensorEventListener {
         top.slot(toggle,46)
         top.slot(badge("options","Editor options"){options()},46)
         top.addView(button("Save",true){
-            when{
-                imported->save(true)
-                grade==Grade()->save(false)
-                else->android.app.AlertDialog.Builder(this).setTitle("Save to Pictures/FRAME")
-                    .setItems(arrayOf("Edited copy","Original photo")){_,i->save(i==0)}.show()
-            }
+            val edited=imported||grade!=Grade()
+            val items=mutableListOf(if(edited)"Save edited copy" else "Save original","Save as…")
+            if(!imported&&edited)items.add("Save original")
+            android.app.AlertDialog.Builder(this).setTitle("Export photo")
+                .setItems(items.toTypedArray()){_,i->when(i){
+                    0->save(edited)
+                    1->chooseFolder(edited)
+                    else->save(false)
+                }}.show()
         }.apply{textSize=14f;background=pill(MINT)},dp(73),dp(34))
         r.slot(top,52)
         val pane=FrameLayout(this)
@@ -671,15 +701,29 @@ class Main:Activity(),SensorEventListener {
         })
         r.slot(pane,0,1f)
         render(image,base,hist)
-        val hint="Hold to compare   ·   Pinch for detail"
+        val hint="Hold for original"
         val status=label(if(editMode==1)autoSummary else hint,13,sand).apply{
             maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
         }
         image.compare={on->status.text=if(on)"Original" else if(editMode==1)autoSummary else hint}
-        r.slot(status,36)
+        val navigation=row()
+        listOf("Looks","Adjust","Relight","Compare").forEachIndexed{i,title->
+            navigation.slot(button(title){
+                mode=listOf(1,0,2,3)[i];review()
+            }.apply{
+                textSize=14f
+                if(mode==listOf(1,0,2,3)[i]){setTextColor(INK);background=pill(MINT);typeface=Typeface.DEFAULT_BOLD}
+            },37)
+        }
+        r.slot(navigation,55)
+        if(mode!=0){
+            special(mode,r,pane,image,hist,base,auto={val old=grade;grade=autoValues;remember(old);editMode=1;review()})
+            return
+        }
+        if(editMode==1)r.slot(status,32)
         val autoButton=button(if(learning)"✦  My Auto" else "✦  Auto"){
             val old=grade;grade=autoValues;remember(old);editMode=1;review()
-        }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(0xff243a30.toInt())}
+        }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(0xff41351f.toInt())}
         val tools=row()
         val scroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(tools)}
         groups.forEachIndexed{i,t->
@@ -722,7 +766,7 @@ class Main:Activity(),SensorEventListener {
             listOf("Shadows","Midtones","Highlights").forEachIndexed{i,t->
                 line.slot(button(t){wheel=i;review()}.apply{
                     textSize=13f
-                    if(wheel==i){background=pill(0xff243a30.toInt());setTextColor(MINT)}
+                    if(wheel==i){background=pill(0xff41351f.toInt());setTextColor(MINT)}
                 },36)
             }
             panel.slot(line,40)
@@ -738,45 +782,158 @@ class Main:Activity(),SensorEventListener {
         r.slot(body,(height*.32f).roundToInt().coerceIn(140,305))
         appear(panel)
     }
-    fun save(edited:Boolean){
+    private fun special(tab:Int,r:LinearLayout,pane:FrameLayout,image:PhotoView,hist:Histogram,base:Bitmap,auto:()->Unit){
+        val body=row(true)
+        body.setPadding(dp(4),0,dp(4),0)
+        fun update(g:Grade,end:Boolean){
+            grade=g;editMode=2;render(image,base,hist,if(end)0 else 32)
+        }
+        fun dial(title:String,initial:Int,min:Int,max:Int,change:(Int)->Grade){
+            val name=label(title,14,cream,true)
+            val value=label(initial.toString(),14,MINT)
+            val line=row()
+            val seek=SeekBar(this)
+            seek.max=max-min;seek.progress=initial-min;seek.contentDescription=title
+            seek.progressTintList=android.content.res.ColorStateList.valueOf(MINT)
+            seek.thumbTintList=seek.progressTintList
+            var prior=grade
+            seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onStartTrackingTouch(v:SeekBar){prior=grade}
+                override fun onProgressChanged(v:SeekBar,i:Int,user:Boolean){
+                    if(user&&!busy){value.text=(i+min).toString();update(change(i+min),false);pane.getChildAt(pane.childCount-1).invalidate()}
+                }
+                override fun onStopTrackingTouch(v:SeekBar){if(!busy){remember(prior);update(grade,true);review()}}
+            })
+            line.addView(name,dp(74),dp(45));line.slot(seek,46);line.addView(value,dp(38),dp(45))
+            body.slot(line,46)
+        }
+        if(tab==1){
+            val cards=row()
+            val rail=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(cards)}
+            val thumb=Bitmap.createScaledBitmap(base,86,108,true)
+            val pixels=IntArray(86*108);thumb.getPixels(pixels,0,86,0,0,86,108)
+            stocks.forEachIndexed{i,t->
+                val card=row(true)
+                val active=grade.stock==i
+                val preview=ImageView(this)
+                val setting=grade.copy(stock=i,mix=if(grade.mix==0)85 else grade.mix)
+                preview.setImageBitmap(Bitmap.createBitmap(Develop(setting).render(pixels,86,108,0,0,108),86,108,Bitmap.Config.ARGB_8888))
+                preview.scaleType=ImageView.ScaleType.CENTER_CROP
+                preview.background=pill(INK).apply{cornerRadius=dp(10).toFloat()}
+                preview.clipToOutline=true
+                card.background=pill(if(active)MINT else 0xff212226.toInt()).apply{cornerRadius=dp(12).toFloat()}
+                card.setPadding(dp(2),dp(2),dp(2),0)
+                card.slot(preview,82);card.slot(label(t,13,if(active)INK else WHITE),27)
+                card.contentDescription=t
+                card.setOnClickListener{
+                    if(!busy){val old=grade;grade=setting;remember(old);editMode=2;review()}
+                }
+                cards.addView(card,LinearLayout.LayoutParams(dp(76),dp(111)).apply{marginEnd=dp(9)})
+                if(active)rail.post{rail.scrollTo(max(0,card.left-(rail.width-card.width)/2),0)}
+            }
+            body.slot(rail,115)
+            body.slot(label(inspirations[grade.stock],14,sand),35)
+            if(grade.stock!=0)dial("Strength",grade.mix,0,100){grade.copy(mix=it)}
+            else body.slot(button("✦   Auto colour"){auto()}.apply{setTextColor(MINT)},46)
+        }else{
+            val focus=tab==2
+            hist.visibility=View.GONE
+            pane.addView(Proof(this,image,focus){x,y,end->
+                update(grade.copy(x=(x*100).roundToInt(),y=(y*100).roundToInt()),end)
+            },FrameLayout.LayoutParams(-1,-1))
+            if(focus){
+                body.slot(label("Drag the circle to place the light",14,sand),36)
+                dial("Light",grade.power,-100,100){grade.copy(power=it)}
+                dial("Radius",grade.radius,8,100){grade.copy(radius=it)}
+                body.slot(button("Reset light"){
+                    val old=grade;grade=old.copy(power=0,x=50,y=50,radius=38);remember(old);review()
+                },44)
+            }else{
+                body.slot(label(if(grade==Grade())"No adjustments yet" else "Drag to compare   ·   "+stocks[grade.stock],14,sand),42)
+                body.slot(button(if(grade==Grade())"✦   Try Auto" else "Continue editing",true){
+                    if(grade==Grade())auto() else{mode=0;review()}
+                },44)
+            }
+        }
+        r.slot(body,when(tab){1->204;2->180;else->96})
+        appear(body)
+    }
+    private var exportingEdit=true
+    private fun chooseFolder(edited:Boolean){
+        exportingEdit=edited
+        runCatching{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
+            type="image/jpeg";addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_TITLE,"FRAME_"+System.currentTimeMillis()+".jpg")
+        },51)}.onFailure{toast("No file picker available")}
+    }
+    private fun exportTo(out:java.io.OutputStream,data:ByteArray,effect:Grade,edited:Boolean,small:Boolean){
+        if(!edited){out.write(data);return}
+        val limit=if(small)2000000 else (Runtime.getRuntime().maxMemory()/20).coerceAtMost(13000000).toInt()
+        val img=decode(data,limit)
+        val copy=try{applyGrade(img,effect)}finally{img.recycle()}
+        try{
+            if(!copy.compress(Bitmap.CompressFormat.JPEG,96,out))throw java.io.IOException("JPEG encoder failed")
+        }finally{copy.recycle()}
+    }
+    fun save(edited:Boolean)=writePhoto(edited,null,false)
+    private fun writePhoto(edited:Boolean,destination:android.net.Uri?,small:Boolean){
+        if(busy)return
         val data=original?:return
-        if(preview==null)return
         val effect=grade
         val kind=if(edited)"edit" else "original"
-        busy=true
-        toast("Saving $kind…")
+        busy=true;toast("Saving $kind…")
         worker.execute{
-            val ok=runCatching{
+            var stage="open the photo library"
+            val error=runCatching{
                 val values=ContentValues().apply{
                     put(MediaStore.MediaColumns.DISPLAY_NAME,"FRAME_${System.currentTimeMillis()}_$kind.jpg")
-                    put(MediaStore.MediaColumns.MIME_TYPE,"image/jpeg");put(MediaStore.MediaColumns.RELATIVE_PATH,"Pictures/FRAME");put(MediaStore.MediaColumns.IS_PENDING,1)
+                    put(MediaStore.MediaColumns.MIME_TYPE,"image/jpeg")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH,"Pictures/FRAME/")
+                    put(MediaStore.MediaColumns.IS_PENDING,1)
                 }
-                val uri=contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)!!
+                val uri=destination?:contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)
+                    ?:throw java.io.IOException("MediaStore insert")
                 try{
-                    contentResolver.openOutputStream(uri)!!.use{out->
-                        if(!edited)out.write(data) else{
-                            // Allow headroom for two RGBA buffers and the camera JPEG.
-                            val limit=(Runtime.getRuntime().maxMemory()/20).coerceAtMost(13000000).toInt()
-                            val img=decode(data,limit)
-                            val copy=applyGrade(img,effect)
-                            img.recycle()
-                            check(copy.compress(Bitmap.CompressFormat.JPEG,96,out))
-                            copy.recycle()
-                        }
+                    stage="open the destination"
+                    val stream=contentResolver.openOutputStream(uri)?:throw java.io.IOException("No stream")
+                    stage="write the JPEG"
+                    stream.buffered(65536).use{exportTo(it,data,effect,edited,small)}
+                    if(destination==null){
+                        stage="publish to the gallery"
+                        values.clear();values.put(MediaStore.MediaColumns.IS_PENDING,0)
+                        check(contentResolver.update(uri,values,null,null)>0)
                     }
-                    values.clear();values.put(MediaStore.MediaColumns.IS_PENDING,0)
-                    check(contentResolver.update(uri,values,null,null)>0)
-                }catch(e:Throwable){contentResolver.delete(uri,null,null);throw e}
-            }.isSuccess
-            runOnUiThread{
-                if(ok){if(edited)savedGrade=effect else originalSaved=true}
-                if(ok&&edited&&learning&&editMode==2&&!learned&&effect!=Grade()&&effect.v.take(10)!=autoValues.v.take(10)){
-                    val memory=taste()
-                    memory.learn(scene,neutralAuto,effect)
-                    prefs.edit().putString("taste",memory.serialize()).apply()
-                    learned=true
+                }catch(e:Throwable){
+                    if(destination==null)runCatching{contentResolver.delete(uri,null,null)}
+                    throw e
                 }
-                busy=false;toast(if(ok)"Saved $kind to Pictures/FRAME" else "Couldn’t save. Check free storage.")}
+            }.exceptionOrNull()
+            runOnUiThread{
+                busy=false
+                if(isDestroyed||isFinishing)return@runOnUiThread
+                if(error!=null){
+                    android.util.Log.e("Frame","Export failed at $stage",error)
+                    val reason=when{
+                        error is OutOfMemoryError->"The photo needs more working memory. Try a smaller copy."
+                        error is SecurityException->"Android denied access to this destination. Choose another folder."
+                        error is ImageDecoder.DecodeException->"Android couldn’t decode the original. Try saving the original file."
+                        generateSequence(error){it.cause}.any{it.message?.contains("ENOSPC")==true||it is android.system.ErrnoException&&it.errno==android.system.OsConstants.ENOSPC}->"The destination is full. Choose a different location."
+                        else->"Couldn’t $stage (${error.javaClass.simpleName}). Try another folder."
+                    }
+                    val dialog=android.app.AlertDialog.Builder(this).setTitle("Photo still open")
+                        .setMessage(reason+" Your edits are still here.")
+                        .setPositiveButton("Save as…"){_,_->chooseFolder(edited)}
+                        .setNegativeButton("Cancel",null)
+                    if(edited&&!small)dialog.setNeutralButton("Try 2 MP"){_,_->writePhoto(true,null,true)}
+                    dialog.show();return@runOnUiThread
+                }
+                if(edited)savedGrade=effect else originalSaved=true
+                if(edited&&learning&&editMode==2&&!learned&&effect!=Grade()&&effect.v.take(10)!=autoValues.v.take(10)){
+                    val memory=taste();memory.learn(scene,neutralAuto,effect)
+                    prefs.edit().putString("taste",memory.serialize()).apply();learned=true
+                }
+                toast(if(destination!=null)"Saved to selected folder" else "Saved $kind to Pictures/FRAME")
+            }
         }
     }
 }

@@ -13,9 +13,26 @@ fun controls(group:Int,band:Int)=when(group){
 }
 fun minimum(i:Int)=when(i){13,14,15,16,18,21,46,47,51->0;else->-100}
 fun maximum(i:Int)=if(i==13||i==15||i==46)359 else 100
-data class Grade(val v:List<Int> = List(labels.size){0}){
+val stocks=listOf("Clean","Chrome","Portra","Coast","Noir")
+val inspirations=listOf("Original colour","Fujifilm X100VI  ·  Muted greens","Canon EOS R5  ·  Warm skin","Sony α7 IV  ·  Cool shadows","Leica M11 Monochrom  ·  Silver grain")
+private val styles=listOf(emptyMap(),
+    mapOf(1 to 19,2 to -32,3 to 8,5 to 17,6 to 6,9 to -19,13 to 187,14 to 23,15 to 42,16 to 19,32 to -28,21 to 18),
+    mapOf(0 to 6,1 to -5,2 to -29,3 to 21,6 to 15,7 to 7,8 to 12,15 to 35,16 to 23,27 to 11,19 to -13),
+    mapOf(1 to 25,2 to -23,5 to -11,6 to -10,8 to 21,13 to 202,14 to 27,15 to 44,16 to 16,37 to -19,38 to 25,19 to 22),
+    mapOf(1 to 38,2 to -19,3 to 10,5 to -18,9 to -100,19 to 28,20 to 33,21 to 42))
+data class Grade(val v:List<Int> = List(labels.size){0},val stock:Int=0,val mix:Int=85,
+    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0){
     operator fun get(i:Int)=v[i]
-    fun adjusted(i:Int,n:Int)=Grade(v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
+    fun adjusted(i:Int,n:Int)=copy(v=v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
+    fun resolved():Grade{
+        var result=this
+        for((i,n) in styles[stock]){
+            if(i==13||i==15){if(this[i+1]==0)result=result.adjusted(i,n)}
+            else result=result.adjusted(i,this[i]+(n*mix/100f).roundToInt())
+        }
+        return result
+    }
+    fun packed()=(v+listOf(stock,mix,x,y,radius,power)).joinToString(",")
     fun value(i:Int)=when(i){
         0->java.lang.String.format(java.util.Locale.US,"%+.2f EV",v[i]/50f)
         13,15,46->"${v[i]}°"
@@ -72,7 +89,8 @@ fun analyse(p:IntArray,w:Int,subject:Spot?=null):Analysis{
 
 private fun byte(v:Float)=(v+.5f).toInt().coerceIn(0,255)
 // Build tone and channel lookup tables once per edit, never per pixel.
-class Develop(val g:Grade){
+class Develop(settings:Grade){
+    private val g=settings.resolved()
     val tone=FloatArray(256)
     private val hues=floatArrayOf(0f,32f,61f,120f,180f,232f,275f,325f,360f)
     private val mixer=(22 until 46).any{g[it]!=0}
@@ -144,6 +162,14 @@ class Develop(val g:Grade){
                 r+=lift+m*middle[0];a+=lift+m*middle[1];b+=lift+m*middle[2]
                 r+=s*cool[0]+l*light[0];a+=s*cool[1]+l*light[1];b+=s*cool[2]+l*light[2]
             }
+            if(g.power!=0){
+                val dx=(x+.5f)-w*g.x*.01f;val dy=(y+.5f)-height*g.y*.01f
+                val rad=min(w,height)*g.radius*.01f
+                val weight=(1-(dx*dx+dy*dy)/(rad*rad)).coerceIn(0f,1f)
+                val local=g.power*.83f*weight*weight
+                r+=local;a+=local;b+=local
+            }
+            if(g.stock==4&&g.mix==100){val grey=(3*r+6*a+b)/10;r=grey;a=grey;b=grey}
             if(vg!=0f){
                 val dx=(2f*x+1)/w-1;val dy=(2f*y+1)/height-1
                 val v=1-vg*(dx*dx+dy*dy)

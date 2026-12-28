@@ -1,10 +1,18 @@
-# FRAME. 0.4 · Android preview
+# FRAME. 0.5 · Android preview
 
-An offline camera and photo editor for Android 10 and newer. This preview uses a new application ID and installs alongside 0.3. It has separate look slots and preferences. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
+An offline camera and photo editor for Android 10 and newer. The signed 0.5 preview updates 0.4 in place with its existing application ID and signing certificate. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
+
+## New in 0.5
+
+- The camera has quick 1.5×, 2× and 3× digital zoom buttons where supported. Tap the gold value to reset.
+- **Looks** previews four adjustable interpretations of camera colour and contrast on your photo. Chrome draws on the Fujifilm X100VI, Portra on the Canon EOS R5, Coast on the Sony α7 IV and Noir on the Leica M11 Monochrom. These are creative recipes. No manufacturer profiles or optical simulation are included. Set Noir to 100 for pure monochrome. Clean removes the preset while keeping manual adjustments.
+- **Relight** adjusts a feathered circular region. Move it on the photo and change the brightness and radius. **Compare** has a draggable before/after divider.
+- **Save as…** uses the Android document picker. If gallery export fails the editor retains your changes and offers alternate destinations and a 2 MP retry for edits. The app reports a full destination only for an explicit no-space error. Unsaved edits remain in memory and can be lost if Android terminates the app.
+- Android UI tests used Robolectric with a simulated media provider, including rejected gallery access followed by successful alternate JPEG export. Physical camera and vendor gallery behaviour remain unverified.
 
 ## Try it
 
-1. Choose **Director**. The white brackets stay fixed. Pan slowly to bring the small mint dot to the centre. A chevron points towards distant suggestions. If the dot disappears, tap the subject or tap the zoom value to start over. The shutter always stays under your control.
+1. Choose **Director**. The white brackets stay fixed. Pan slowly to bring the small gold dot to the centre. A chevron points towards distant suggestions. If the dot disappears, tap the subject or tap the zoom value to start over. The shutter always stays under your control.
 2. Tap **Auto zoom** to disable automatic cropping. A pinch takes over zoom, **Photo** turns off recommendations and **?** replays the tutorial.
 3. Capture a photo or use the gallery icon. Tap **Auto** to start with a suggested grade. You can also start directly in the Light panel. Hold the preview to compare with the original, pinch for detail or tap the histogram icon to inspect the RGB distribution.
 4. Swipe the tool row, then scroll within each panel. Drag a slider, wheel or curve point. Double-tap a slider label to reset it. The arrows undo and redo changes. The three-dot menu has **My looks**, reset and learning controls.
@@ -36,7 +44,7 @@ The app has no network permission. It uses Camera2, conventional sRGB processing
 
 ## Checks
 
-- Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The 104 JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries. A second test replays 24 synthetic pans with random noise and brightness variation across 792 frames.
+- Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The 115 JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries. A second test replays 24 synthetic pans with random noise and brightness variation across 792 frames.
 - Run `python checks/models.py path/to/FRAME.apk path/to/person.jpg` with ai-edge-litert, Pillow and NumPy. Use a clear photo containing a person. This loads both models directly from the APK and checks model outputs, repeated inference and variants of the image.
 - `checks/EditorSmoke.kt` is an Android instrumentation probe for a disposable emulator. Compile it separately with the app classes and SDK on the classpath. Use the package studio.frame.smoke and a test asset person.jpg. Sign both packages with the same test key. Run `adb shell am instrument -w studio.frame.smoke/studio.frame.smoke.EditorSmoke` after installing both and granting camera permission. The probe exercises the editor, writes screenshots under app-specific external files, and requests a copy in Pictures/FRAME. Verify that copy separately.
 - For a physical-device check, compare the same wardrobe with the reflected window visible and covered. Try a white object, a pan, tapping a textured handle and the front camera. Compare original and edited photos at full size. Simulator tests cannot establish real-world accuracy or camera performance.

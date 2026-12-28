@@ -116,5 +116,14 @@ fun main(){
     verify(restored.predict(describe(IntArray(256){0x111111},true),base)[6]<personal[6],"Learned edits depend on scene")
     verify(restored.predict(descriptor,base.adjusted(6,95))[6]==100,"Personalization respects slider limits")
     verify(Taste("invalid").predict(descriptor,base)==base,"Invalid history fallback")
+    fun paint(g:Grade)=Develop(g).render(palette,W,H,0,0,H)
+    for(i in 1..4){
+        verify(!paint(Grade(stock=i)).contentEquals(palette),"Camera look $i")
+        verify(paint(Grade(stock=i,mix=0)).contentEquals(palette),"Zero strength $i")
+    }
+    verify(paint(Grade(stock=4,mix=100)).all{red(it)==blue(it)&&blue(it)==green(it)},"Silver monochrome")
+    val spotLight=paint(Grade(power=70))
+    verify(spotLight[0]==palette[0]&&spotLight[80*W+60]!=palette[80*W+60],"Selective relighting")
+    verify(Grade(stock=2).adjusted(6,5).stock==2,"Look retained under manual edit")
     println("$passes checks passed")
 }

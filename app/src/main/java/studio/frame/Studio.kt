@@ -212,3 +212,51 @@ class PhotoView(ctx:Context,val original:Bitmap):ImageView(ctx){
         return true
     }
 }
+
+class Proof(ctx:Context,val photo:PhotoView,val focus:Boolean,val change:(Float,Float,Boolean)->Unit):View(ctx){
+    val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    val d=resources.displayMetrics.density
+    var split=.5f
+    val main get()=context as Main
+    val bounds:RectF get(){
+        val b=photo.original
+        val f=min(width.toFloat()/b.width,height.toFloat()/b.height)
+        val x=(width-b.width*f)/2;val y=(height-b.height*f)/2
+        return RectF(x,y,width-x,height-y)
+    }
+    override fun onDraw(c:Canvas){
+        val box=bounds;val g=main.grade
+        p.color=MINT;p.strokeWidth=d*1.5f
+        if(focus){
+            val x=box.left+box.width()*g.x/100;val y=box.top+box.height()*g.y/100
+            p.style=Paint.Style.STROKE
+            c.clipRect(box);c.drawCircle(x,y,min(box.width(),box.height())*g.radius/100,p)
+            c.drawCircle(x,y,9*d,p);p.style=Paint.Style.FILL;c.drawCircle(x,y,3*d,p)
+        }else{
+            val x=box.left+box.width()*split
+            c.save();c.clipRect(box.left,box.top,x,box.bottom)
+            c.drawBitmap(photo.original,null,box,Paint(Paint.FILTER_BITMAP_FLAG));c.restore()
+            c.drawLine(x,box.top,x,box.bottom,p);c.drawCircle(x,box.centerY(),16*d,p)
+            p.color=INK;p.textSize=18*d;p.textAlign=Paint.Align.CENTER;c.drawText("↔",x,box.centerY()+6*d,p)
+            for(i in 0..1){
+                val cx=if(i==0)box.left+40*d else box.right-40*d
+                p.color=0xb5111214.toInt()
+                c.drawRoundRect(cx-34*d,box.top+9*d,cx+34*d,box.top+33*d,15*d,15*d,p)
+                p.textSize=11*d;p.color=WHITE;c.drawText(if(i==0)"Before" else "After",cx,box.top+25*d,p)
+            }
+        }
+    }
+    private var prior=Grade()
+    override fun onTouchEvent(e:MotionEvent):Boolean{
+        if(main.busy)return false
+        val b=bounds
+        if(e.actionMasked==0)prior=main.grade
+        split=((e.x-b.left)/b.width()).coerceIn(0f,1f)
+        val end=e.actionMasked==1||e.actionMasked==3
+        if(focus){
+            change(split,((e.y-b.top)/b.height()).coerceIn(0f,1f),end)
+            if(end)main.remember(prior)
+        }
+        invalidate();return true
+    }
+}
