@@ -31,14 +31,14 @@ fun glare(p:IntArray,x:Int,y:Int):Boolean{
 
 class Director {
     private var target:Spot?=null
-    private var reference:IntArray?=null
+    private var tracker:MotionLock?=null
     private var hits=0
     private var misses=0
     private var steady=0
-    private var expiry=0
+    private var paused=false
     private var last:Spot?=null
     private var manual=false
-    val searching get()=target==null
+    val searching get()=target==null&&!paused
 
     private fun scan(p:IntArray):Spot?{
         var best=46
@@ -62,48 +62,31 @@ class Director {
         }
         return point
     }
-    private fun patch(p:IntArray,x:Int,y:Int)=IntArray(121){p[(y-10+it/11*2)*W+x-10+it%11*2]}
-    private fun match(p:IntArray,old:Spot):Spot?{
-        val ref=reference?:return null
-        var cost=Float.MAX_VALUE
-        var next:Spot?=null
-        // Keep the original patch to limit drift as the phone moves.
-        for(y in max(10,old.y-24)..min(H-11,old.y+24) step 2)
-            for(x in max(10,old.x-24)..min(W-11,old.x+24) step 2){
-                var d=0
-                for(i in ref.indices){
-                    val a=ref[i];val b=p[(y-10+i/11*2)*W+x-10+i%11*2]
-                    d+=abs(red(a)-red(b))+abs(green(a)-green(b))+abs(blue(a)-blue(b))
-                }
-                val v=d/363f+.16f*(abs(x-old.x)+abs(y-old.y))
-                if(v<cost){cost=v;next=old.copy(x=x,y=y)}
-            }
-        return if(cost<27)next else null
-    }
-    fun process(p:IntArray,face:Spot?=null,tap:Spot?=null,objects:List<Spot> = emptyList()):Suggestion{
+    fun process(p:IntArray,face:Spot?=null,tap:Spot?=null,objects:List<Spot> = emptyList(), rate:((Spot)->Float)?=null):Suggestion{
         var sum=0
         for(c in p)sum+=luma(c)
         val light=sum/p.size
         val old=target
+        if(paused&&tap==null)return Suggestion(null,light,lost=true)
         if(old==null||tap!=null){
-            val choice=objects.filterNot{glare(p,it.x,it.y)}.maxByOrNull{
-                it.score + min(.18f,it.area) - abs(it.x-60)*.001f
+            val choice=objects.filterNot{glare(p,it.x,it.y)}.sortedByDescending{it.score}.take(3).maxByOrNull{
+                rankSpot(it,rate?.invoke(it)?:5f)
             }
             val s=tap?:face?.takeUnless{glare(p,it.x,it.y)}?:choice?:scan(p)
             if(s==null){hits=0;return Suggestion(null,light)}
             val lp=last
-            hits=if(lp!=null&&abs(lp.x-s.x)+abs(lp.y-s.y)<13)hits+1 else 1
+            hits=if(lp!=null&&lp.name==s.name&&lp.face==s.face&&abs(lp.x-s.x)+abs(lp.y-s.y)<13)hits+1 else 1
             last=s
             if(hits<2&&tap==null)return Suggestion(null,light)
             val t=s.copy(x=s.x.coerceIn(10,W-11),y=s.y.coerceIn(10,H-11))
-            manual=tap!=null;target=t;reference=patch(p,t.x,t.y);misses=0;steady=0;expiry=0
+            manual=tap!=null;target=t;tracker=MotionLock(p,t);misses=0;steady=0;paused=false
             return Suggestion(t,light)
         }
-        val cur=match(p,old)
-        if(cur==null||(!manual&&glare(p,cur.x,cur.y))||++expiry>100){
+        val cur=tracker?.next(p,old)
+        if(cur==null||(!manual&&glare(p,cur.x,cur.y))){
             steady=0
-            if(++misses>=3){target=null;hits=0;return Suggestion(null,light,lost=true)}
-            return Suggestion(null,light)
+            if(++misses>=3){target=null;tracker=null;paused=true;hits=0;return Suggestion(null,light,lost=true)}
+            return Suggestion(old,light)
         }
         misses=0;target=cur
         val centred=abs(cur.x-W/2)<=7 && abs(cur.y-H/2)<=9

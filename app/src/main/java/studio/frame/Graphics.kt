@@ -38,6 +38,23 @@ class Badge(context:Context,val kind:String):View(context){
                 p.style=Paint.Style.FILL
                 c.drawCircle(0f,0f,4.3f,p)
             }
+            "gallery"->{
+                c.drawRoundRect(-11f,-10f,11f,10f,3f,3f,p)
+                c.drawCircle(-5f,-4f,2f,p)
+                c.drawPath(Path().apply{moveTo(-10f,7f);lineTo(-3f,0f);lineTo(1f,4f);lineTo(6f,-2f);lineTo(11f,3f)},p)
+            }
+            "back"->{c.drawLine(-6f,0f,3f,-9f,p);c.drawLine(-6f,0f,3f,9f,p)}
+            "undo","redo"->{
+                if(kind=="redo")c.scale(-1f,1f)
+                c.drawPath(Path().apply{moveTo(-10f,-4f);lineTo(2f,-4f);cubicTo(12f,-4f,12f,9f,2f,9f);lineTo(-3f,9f)},p)
+                c.drawLine(-10f,-4f,-5f,-9f,p);c.drawLine(-10f,-4f,-5f,1f,p)
+            }
+            "hist"->{
+                for((i,n) in listOf(7,14,21,12,17,9).withIndex()){
+                    c.drawLine(i*4f-10f,10f,i*4f-10f,10f-n,p)
+                }
+            }
+            "options"->{p.style=Paint.Style.FILL;for(i in -1..1)c.drawCircle(i*8f,0f,2f,p)}
             "grid"->for(i in listOf(-4f,4f)){
                 c.drawLine(i,-11f,i,11f,p);c.drawLine(-11f,i,11f,i,p)
             }
@@ -79,36 +96,40 @@ class Finder(ctx:Context):View(ctx){
         if(showGrid)for(i in 1..2){
             c.drawLine(w*i/3,0f,w*i/3,h,p);c.drawLine(0f,h*i/3,w,h*i/3,p)
         }
-        if(guiding&&!locked){
-            p.color=0x88ffffff.toInt();p.strokeWidth=dp*1.35f
-            brackets(c,p,w/2,h/2,w*.081f)
+        val cx=w/2;val cy=h/2
+        // The brackets are anchored to the view. Only a small marker follows the subject.
+        if(guiding){
+            p.strokeCap=Paint.Cap.ROUND
+            p.strokeWidth=dp*1.7f;p.color=if(locked)MINT else 0xeaffffff.toInt()
+            p.setShadowLayer(4f,0f,1f,Color.BLACK)
+            brackets(c,p,cx,cy,w*.085f)
+            p.clearShadowLayer()
         }
-        tilt?.let{ t->
-            if(showGrid && abs(t)<25){
-                c.save();c.translate(w*.5f,h*.5f)
+        tilt?.let{t->
+            if(showGrid&&abs(t)<25){
+                c.save();c.translate(cx,cy);c.rotate(-t)
                 p.color=if(abs(t)<3)MINT else WHITE;p.strokeWidth=1.5f*dp
-                c.rotate(-t);c.drawLine(-w*.05f,0f,w*.05f,0f,p);c.restore()
+                c.drawLine(-w*.042f,0f,w*.042f,0f,p);c.restore()
             }
         }
         val q=point
         if(q==null){px=-1f;return}
         val tx=w*q.x/W;val ty=h*q.y/H
         if(px<0){px=tx;py=ty}
-        px+=(tx-px)*.38f;py+=(ty-py)*.38f
-        val pulse=sin(SystemClock.uptimeMillis()/240.0).toFloat()
-        val rad=w*(if(locked).077f else .083f+.005f*pulse)
-        p.strokeWidth=2.3f*dp;p.strokeCap=Paint.Cap.ROUND
-        p.color=MINT;p.setShadowLayer(4f,0f,1f,Color.BLACK)
-        brackets(c,p,px,py,rad)
-        p.clearShadowLayer()
-        if(!locked&&guiding&&hypot(px-w/2,py-h/2)>w*.19f){
-            c.save();c.translate(w/2,h/2)
-            c.rotate(Math.toDegrees(atan2(py-h/2,px-w/2).toDouble()).toFloat())
-            c.drawLine(w*.115f,-5*dp,w*.115f+5*dp,0f,p)
-            c.drawLine(w*.115f,5*dp,w*.115f+5*dp,0f,p)
-            c.restore()
+        if(hypot(tx-px,ty-py)>2*dp){px+=(tx-px)*.31f;py+=(ty-py)*.31f;postInvalidateOnAnimation()}
+        if(locked&&guiding)return
+        p.color=MINT;p.strokeWidth=2*dp
+        p.setShadowLayer(4f,0f,1f,Color.BLACK)
+        c.drawCircle(px,py,9*dp,p)
+        p.style=Paint.Style.FILL;c.drawCircle(px,py,3*dp,p)
+        if(guiding&&hypot(px-cx,py-cy)>w*.18f){
+            c.save();c.translate(cx,cy)
+            c.rotate(Math.toDegrees(atan2(py-cy,px-cx).toDouble()).toFloat())
+            p.style=Paint.Style.STROKE
+            c.drawLine(w*.12f,-5*dp,w*.12f+5*dp,0f,p)
+            c.drawLine(w*.12f,5*dp,w*.12f+5*dp,0f,p);c.restore()
         }
-        if(!locked||abs(tx-px)+abs(ty-py)>1f)postInvalidateDelayed(32)
+        p.clearShadowLayer()
     }
 }
 
@@ -146,7 +167,7 @@ class Lesson(ctx:Context,private val step:Int):View(ctx){
             c.drawLine(19f*i,-34f,19f*i,34f,p);c.drawLine(-58f,11f*i,58f,11f*i,p)
         }
         p.strokeWidth=1.6f;p.color=MINT
-        brackets(c,p,x*zoom,y*zoom,zoom*(13f+sin(t*13f)))
+        brackets(c,p,0f,0f,12f);c.drawCircle(x*zoom,y*zoom,5f,p)
         c.restore()
         postInvalidateDelayed(33)
     }

@@ -1,53 +1,54 @@
-# FRAME. 0.3 · Android preview
+# FRAME. 0.4 · Android preview
 
-This separate test build installs as FRAME 0.3 for Android 10 and newer. Keep 0.2 for side-by-side comparisons. The app requests camera permission only. Its model, editing and saved looks stay on the device. The source contains no private signing key, user photos or credentials.
+An offline camera and photo editor for Android 10 and newer. This build updates FRAME 0.3 in place when both APKs have the same signing certificate. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
 
-## Try the wardrobe again
+## Try it
 
-1. Start with the same light, phone position and mirrored wardrobe as before. Choose Director. Try it once with auto zoom switched off.
-2. Watch where the green brackets land. The app can withhold a suggestion. Tap the wardrobe handle or another textured area to override. A blank panel is hard to track. Tap the zoom value to start again.
-3. Repeat with a curtain over the reflected window and then with a white shirt or pale object in front of it. Record misses and false positives. Compare the original JPEGs under the same conditions. Avoid sharing identifiable reflections.
-4. Choose Photo to switch off suggestions. Flip switches cameras. Pinch zoom and the shutter remain manual options. Auto zoom is a restrained digital crop.
+1. Choose **Director**. The white brackets stay fixed. Pan slowly to bring the small mint dot to the centre. A chevron points towards distant suggestions. If the dot disappears, tap the subject or tap the zoom value to start over. The shutter always stays under your control.
+2. Tap **Auto zoom** to disable automatic cropping. A pinch takes over zoom, **Photo** turns off recommendations and **?** replays the tutorial.
+3. Capture a photo or use the gallery icon. Tap **Auto** to start with a suggested grade. You can also start directly in the Light panel. Hold the preview to compare with the original, pinch for detail or tap the histogram icon to inspect the RGB distribution.
+4. Swipe the tool row, then scroll within each panel. Drag a slider, wheel or curve point. Double-tap a slider label to reset it. The arrows undo and redo changes. The three-dot menu has **My looks**, reset and learning controls.
+5. **Save** writes to Pictures/FRAME. For an edited capture choose the original JPEG or an edited copy. To keep both, save twice. An imported image is always exported as a new JPEG. Wait for confirmation before leaving the editor.
 
-## Edit
-
-Tap Auto after capture. Open Manual to refine its values. Swipe sideways through the category and slider names. Double-tap the displayed value to reset one adjustment. Hold the photo to see the original. Use Undo and Redo to revisit edits. Open Looks and pick an empty slot to name and save all adjustments. You can reuse or replace three looks.
-
-| Group | Adjustments |
+| Panel | Adjustments |
 | --- | --- |
 | Light | Exposure, contrast, highlights, shadows, whites, blacks |
 | Colour | Warmth, tint, vibrance, saturation |
-| Curve | Low, middle and high points of a piecewise tone curve |
-| Mixer | Hue, saturation and luminance in eight colour ranges |
-| Grading | Separate shadow and highlight hues and amounts, plus balance. Raise a tone amount to see the hue. |
+| Curve | Three draggable control points at quarter, half and three-quarter brightness |
+| Mixer | Hue, saturation and luminance for eight colours |
+| Grade | Hue, amount and luminance for shadows, midtones and highlights, plus blending and balance |
 | Detail | Sharpening, texture, vignette and grain |
 
-Save original keeps the captured JPEG. Save edit creates a separate JPEG in Pictures/FRAME. Wait for the save confirmation. Unsaved work is discarded when leaving review. Preview is downsampled. Export reopens the capture and processes strips, up to 13 MP or a lower memory-dependent limit. Pixel-scale texture and grain may look different at full resolution. This is an sRGB JPEG editor. It cannot restore clipped detail or change real sensor exposure after capture.
+There are 52 values. Hue needs a nonzero tone amount. Saved 0.3 looks open with the new values set to zero. Three named looks can be saved.
 
-## What changed
+## How recommendations work
 
-- Subjects.kt runs TensorFlow EfficientDet-Lite0 locally using Google LiteRT. The int8 model takes 320 × 320 RGB with uint8 input and returns boxes, class IDs and scores. Detection is used during search and on the captured image. A model failure leaves the basic guide available.
-- Director.kt prioritises taps, faces, recognised objects and finally distinctive regions. It rejects likely glare before automatic selection. The classifier uses brightness, clipping, neutral colours and local variation. It does not understand mirrors or recognise every object. Wardrobe and tree are outside this detector's named classes. Reflected people can still be detected. Highlights may cause pale objects to be missed.
-- Develop.kt measures the captured image histogram, near-neutral colours and saturation. It compares the median in a central patch around the highest-ranked detection with the full frame when an object is found. It uses bounded rules for the grade. It does not generate pixels using an online model or learn your taste. All values are editable.
-- Lens.kt uses Android Camera2. Main.kt contains the UI, lifecycle and saving logic. Graphics.kt draws the guide and tutorial.
+| Component | Implementation and boundaries |
+| --- | --- |
+| Subjects | EfficientDet-Lite0 runs locally through LiteRT. Android FaceDetector checks for faces. Manual taps take priority. The detector has a limited vocabulary, so trees and wardrobes depend on visual contrast or a tap. |
+| Reflections | A logistic classifier trained on simulated patches plus clipping and brightness checks filters likely glare. Reflected faces, pale objects and dim reflections remain difficult. |
+| Tracking | Up to nine high-contrast anchor patches vote on subject motion. A one-pixel dead zone suppresses jitter on the tracking grid. After three missed matches the guide pauses for manual selection. Featureless surfaces, fast pans and large scale changes can still break lock. |
+| Composition | The pretrained MobileNet NIMA model rates up to three candidate crops when multiple objects compete. Detection confidence, position and area also matter. At steady lock, NIMA compares the frame and proposed crop. A materially worse crop is skipped. Digital zoom is capped at 1.45× and depends on camera limits. |
+| Auto | Whole-frame and subject tones, neutral colours and saturation determine a starting correction. NIMA compares four versions on a 224 × 224 preview. Small score differences favour the base correction. A Basic label indicates the fallback if NIMA fails. Aesthetic predictions reflect training preferences and may disagree with yours. |
+| Personal Auto | Off by default. Under **⋯ → Enable personal Auto**, opt in to learning from a manually corrected save. The first qualifying save per open photo contributes five scene statistics and ten bounded Light and Colour adjustments relative to standard Auto. Local kernel regression gives greater weight to recent, similar scenes. Up to 48 examples are retained without photos. Pause or clear them at any time. Tap Auto again to use new settings. |
 
-## Training and checks
+The app has no network permission. It uses Camera2, conventional sRGB processing and JPEG output. The preview is downsampled. Edited export processes strips up to 13 MP or a lower memory-dependent limit. Pixel-scale detail can differ across sizes. Digital zoom cannot restore missing sensor detail.
 
-Run python training/train.py from this folder with NumPy installed to reproduce the separate glare classifier weights. This trains only the logistic glare filter. The object detector is pretrained. With seed 7251 and 8,000 synthetic training patches, the model alone flagged 940/1,000 simulated glare patches and falsely flagged 83/1,000 other simulated patches on a separate generated holdout. These are simulation results, not field accuracy. Further conservative thresholds also run in the app.
+## Checks
 
-With a JDK and Kotlin CLI installed run bash checks/run.sh. The 82 JVM checks cover tracking, rejection, deliberate override, three simulated cabinet/window cases, grading, individual adjustments and strip boundaries. They do not exercise camera drivers. Recheck exposure, crop, memory, focus, save and grade quality on real devices.
+- Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The 104 JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries.
+- Run `python checks/models.py path/to/FRAME.apk path/to/person.jpg` with ai-edge-litert, Pillow and NumPy. Use a clear photo containing a person. This loads both models directly from the APK and checks model outputs, repeated inference and variants of the image.
+- `checks/EditorSmoke.kt` is an Android instrumentation probe for a disposable emulator. Compile it separately with the app classes and SDK on the classpath. Use the package studio.frame.smoke and a test asset person.jpg. Sign both packages with the same test key. Run `adb shell am instrument -w studio.frame.smoke/studio.frame.smoke.EditorSmoke` after installing both and granting camera permission. The probe exercises the editor, writes screenshots under app-specific external files, and requests a copy in Pictures/FRAME. Verify that copy separately.
+- For a physical-device check, compare the same wardrobe with the reflected window visible and covered. Try a white object, a pan, tapping a textured handle and the front camera. Compare original and edited photos at full size. Simulator tests cannot establish real-world accuracy or camera performance.
 
-## Build and GitHub
+## Build
 
-Open the folder containing settings.gradle in Android Studio. Use JDK 17, Android SDK 35 and an internet connection for initial dependency resolution. Build with gradlew.bat assembleDebug on Windows or ./gradlew assembleDebug on macOS or Linux. Output goes to app/build/outputs/apk/debug. The distributed APK was assembled with Android SDK tools and the Kotlin compiler directly. The Gradle and GitHub Actions builds have not been exercised here. Signing keys differ between environments.
+Open the folder containing settings.gradle in Android Studio with JDK 17 and SDK 35. Run `./gradlew assembleDebug` on macOS or Linux, or `gradlew.bat assembleDebug` on Windows. The output is under app/build/outputs/apk/debug. The manual Android preview workflow is also available in GitHub Actions. Each build environment may have a different debug signing key. No private signing key is stored here. The distributed preview was assembled with the Kotlin compiler and Android SDK tools directly.
 
-Clone this private repository with an authorised GitHub account.
+## Model provenance
 
-    git clone https://github.com/astrad3vs/FRAME.git
-    cd FRAME
+- See app/src/main/assets/Models.txt, LiteRT-LICENSE.txt and NIMA-LICENSE.txt. EfficientDet-Lite0 detection metadata v1 is unmodified. The NIMA weights are from [idealo/image-quality-assessment](https://github.com/idealo/image-quality-assessment), converted to float16 LiteRT weights. The networks are pretrained.
+- Run `python training/train.py` with NumPy to reproduce the separate glare model. With seed 7251 and 8,000 synthetic training patches the classifier alone flagged 940 of 1,000 simulated glare patches and falsely flagged 83 of 1,000 other simulated patches on a generated holdout. The app also applies conservative thresholds.
+- `training/convert_nima.py` records the conversion and two fidelity checks. Run in a scratch folder with TensorFlow 2.18.1, Pillow, the original weights and a test photo. The original weights and test image are excluded from the repository.
 
-The Android preview workflow runs only when manually dispatched in Actions.
-
-## Third-party assets
-
-The model and labels come from TensorFlow EfficientDet-Lite0 detection metadata v1. See app/src/main/assets/Models.txt and LiteRT-LICENSE.txt. Model SHA-256 is 2e04c53bfeac0ac2a30c057c7e2a777594ce39baaac35a92f74fb1e8c4fc4e0b. No licence is granted here for public distribution of the original FRAME source.
+No licence is granted here for public distribution of the original FRAME source.

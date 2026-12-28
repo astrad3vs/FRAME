@@ -4,3 +4,10 @@ https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_librar
 Unmodified quantized detector and embedded labelmap.txt, extracted as classes.txt.
 Google LiteRT 1.4.0 and TensorFlow, Apache License 2.0. See LiteRT-LICENSE.txt.
 FRAME glare model weights come from training/train.py.
+
+Aesthetic predictor: idealo/image-quality-assessment, MobileNet NIMA, Apache 2.0.
+https://github.com/idealo/image-quality-assessment
+weights_mobilenet_aesthetic_0.07.hdf5, converted to float16 TensorFlow Lite by FRAME.
+See NIMA-LICENSE.txt. Inputs RGB 224 by 224 in [-1,1], 10 rating probabilities.
+SHA256 subjects.tflite 2e04c53bfeac0ac2a30c057c7e2a777594ce39baaac35a92f74fb1e8c4fc4e0b
+SHA256 aesthetic.tflite e32005e8282a661ddcec8b00810b5190d5bdf16da4a8cc79956a4b41f05a8218

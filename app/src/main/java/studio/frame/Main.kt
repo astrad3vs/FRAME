@@ -62,7 +62,56 @@ class Main:Activity(),SensorEventListener {
         }
     }
     var editMode=0
-    var tool=0
+    var wheel=1
+    private var model:Aesthetic?=null
+    private var modelFailed=false
+    private fun score(block:(Aesthetic)->Float):Float?{
+        if(modelFailed)return null
+        return try{block(model?:Aesthetic(assets).also{model=it}).takeIf{it.isFinite()&&it in 1f..10f}}
+        catch(e:Throwable){android.util.Log.e("Frame","NIMA unavailable",e);modelFailed=true;null}
+    }
+    private var imported=false
+    private var scene=listOf<Int>()
+    private var learned=false
+    private var neutralAuto=Grade()
+    private val learning get()=prefs.getBoolean("learning",false)
+    private fun taste()=Taste(prefs.getString("taste","").orEmpty())
+    private fun refreshAuto(){
+        autoValues=if(learning)taste().predict(scene,neutralAuto) else neutralAuto
+    }
+    private fun picker(){
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+            type="image/*";addCategory(Intent.CATEGORY_OPENABLE)
+        },23)
+    }
+    override fun onActivityResult(request:Int,result:Int,data:Intent?){
+        super.onActivityResult(request,result,data)
+        if(request!=23||result!=RESULT_OK)return
+        val uri=data?.data?:return
+        if(uri.scheme!="content")return
+        page="decoding";busy=true
+        root("decoding").slot(label("Opening photo…"),0,1f)
+        worker.execute{
+            val bytes=runCatching{
+                contentResolver.openInputStream(uri)!!.use{input->
+                    val buffer=ByteArray(65536);val out=java.io.ByteArrayOutputStream()
+                    val cap=minOf(36L*1024*1024,Runtime.getRuntime().maxMemory()/8)
+                    while(true){
+                        val size=input.read(buffer);if(size<0)break
+                        require(out.size()+size<=cap)
+                        out.write(buffer,0,size)
+                    }
+                    out.toByteArray()
+                }
+            }.getOrNull()
+            runOnUiThread{
+                if(!isDestroyed){
+                    if(bytes!=null)openPhoto(bytes,0,true)
+                    else{busy=false;toast("Try a smaller photo");live()}
+                }
+            }
+        }
+    }
     var tilt=0f
     var page="home"
     var original:ByteArray?=null
@@ -88,7 +137,7 @@ class Main:Activity(),SensorEventListener {
     fun root(name:String):LinearLayout {
         release();page=name
         val r=row(true)
-        r.setBackgroundColor(ink);r.setPadding(dp(18),dp(6),dp(18),dp(10))
+        r.setBackgroundColor(ink);val inset=dp(if(name=="live")8 else 13);r.setPadding(inset,0,inset,dp(6))
         val frame=FrameLayout(this)
         frame.setBackgroundColor(ink)
         frame.setOnApplyWindowInsetsListener{v,i->
@@ -130,6 +179,7 @@ class Main:Activity(),SensorEventListener {
         fun ask(){tried=true;requestPermissions(arrayOf(Manifest.permission.CAMERA),1)}
         r.slot(button("Allow camera",true){ask()},52)
         r.slot(button("App settings"){startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))},56)
+        r.slot(button("Edit a photo"){picker()},54)
         if(!tried)ask()
     }
     override fun onRequestPermissionsResult(code:Int,p:Array<out String>,result:IntArray){
@@ -137,10 +187,10 @@ class Main:Activity(),SensorEventListener {
         if(result.firstOrNull()==0&&active)live()
     }
     override fun onPause(){active=false;release();super.onPause()}
-    override fun onDestroy(){generation++;worker.execute{detector?.close()};worker.shutdown();super.onDestroy()}
+    override fun onDestroy(){generation++;worker.execute{detector?.close();model?.close()};worker.shutdown();super.onDestroy()}
     override fun onBackPressed(){
         if(!busy)when{
-            page=="review"->live()
+            page=="review"->leave()
             tutorial->endTour()
             else->finish()
         }
@@ -179,9 +229,9 @@ class Main:Activity(),SensorEventListener {
         card.background=pill(0xf2121616.toInt()).apply{cornerRadius=dp(18).toFloat()}
         card.setPadding(dp(16),dp(12),dp(16),dp(4))
         val heads=listOf("Find a subject","Line up the shot","Make it yours")
-        val tips=listOf("Green corners suggest a subject. If glare distracts the guide, tap your subject.",
-            "Pan slowly until the corners meet the centre. Hold still for auto zoom. Pinch to take control.",
-            "Press the shutter, then try Auto or Manual. Save before retaking. Choose Photo for a clean camera.")
+        val tips=listOf("A mint dot marks the subject. Tap anywhere to choose a different one.",
+            "Pan until the dot meets the fixed centre guide. Hold still for auto zoom or pinch to take control.",
+            "Try Auto or drag the sliders. Hold to compare. Save a copy before going back to the camera.")
         card.slot(label("0${step+1} / 03     "+heads[step],16,MINT,true),30)
         card.slot(label(tips[step],14,WHITE,true),78)
         card.slot(row().apply{
@@ -210,7 +260,9 @@ class Main:Activity(),SensorEventListener {
         zoomLabel.text=if(z<=1.01f)"1×" else java.lang.String.format(java.util.Locale.US,"%.2f×  ↺",z)
     }
     fun live(){
-        generation++;original=null;preview=null;latest=null;latestGrade=null
+        generation++;pendingDrag=null;original=null;preview=null;latest=null;latestGrade=null
+        if(!active){page="live";return}
+        if(!cameraGranted){permission();return}
         val r=root("live")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val mark=badge("mark","FRAME tutorial",true){tour()}
@@ -219,11 +271,17 @@ class Main:Activity(),SensorEventListener {
         val top=row()
         top.addView(mark,dp(42),dp(48))
         top.slot(label("FRAME.",20,cream,true).apply{typeface=Typeface.DEFAULT_BOLD},48)
-        var smartLabel:TextView?=null
+        val smart=label("Auto zoom",13).apply{
+            setOnClickListener{
+                auto=!auto;prefs.edit().putBoolean("auto",auto).apply()
+                setTextColor(if(auto)MINT else sand);text=if(auto)"Auto zoom" else "Zoom off";reset()
+            }
+        }
+        top.addView(smart,dp(86),dp(48))
         lateinit var gridButton:Badge
         gridButton=badge("grid","Switch grid",grid){
             grid=!grid;gridButton.lit=grid;gridButton.invalidate()
-            if(!guide)smartLabel?.text=if(grid)"Grid on" else "Grid off"
+
             finder.showGrid=grid;finder.invalidate()
             prefs.edit().putBoolean("grid",grid).apply()
         }
@@ -238,15 +296,15 @@ class Main:Activity(),SensorEventListener {
         r.slot(tip,46)
         val photo=button("Photo"){}
         val guided=button("Director"){}
-        val smart=label("",13)
-        smartLabel=smart
+
         fun refresh(){
             photo.setTextColor(if(guide)sand else INK)
             guided.setTextColor(if(guide)INK else sand)
             photo.background=if(!guide)pill(WHITE) else null
             guided.background=if(guide)pill(MINT) else null
-            smart.text=if(!guide)"Grid "+(if(grid)"on" else "off") else if(auto)"Auto zoom\nOn" else "Auto zoom\nOff"
-            smart.setTextColor(if(guide&&auto)MINT else cream)
+            smart.visibility=if(guide)View.VISIBLE else View.INVISIBLE
+            smart.text=if(auto)"Auto zoom" else "Zoom off"
+            smart.setTextColor(if(auto)MINT else sand)
         }
         fun switch(on:Boolean){
             guide=on
@@ -256,12 +314,6 @@ class Main:Activity(),SensorEventListener {
         }
         photo.setOnClickListener{switch(false)}
         guided.setOnClickListener{switch(true)}
-        smart.setOnClickListener{
-            if(guide){
-                auto=!auto;prefs.edit().putBoolean("auto",auto).apply();reset()
-            }else gridButton.performClick()
-            refresh()
-        }
         zoomLabel=label("1×",15,MINT).apply{setOnClickListener{reset()};contentDescription="Reset zoom and guidance"}
         r.slot(row().apply{slot(photo,40);slot(guided,40);slot(zoomLabel,46)},48)
         val shutter=badge("shutter","Take photograph"){
@@ -273,7 +325,9 @@ class Main:Activity(),SensorEventListener {
             }else if(lens==null)live()
         }
         r.slot(row().apply{
-            slot(smart,62)
+            slot(FrameLayout(this@Main).apply{
+                addView(badge("gallery","Edit a photo"){picker()},FrameLayout.LayoutParams(dp(56),dp(56),Gravity.CENTER))
+            },74)
             slot(shutter,84)
             slot(FrameLayout(this@Main).apply{
                 addView(badge("flip","Switch camera"){front=!front;live()},FrameLayout.LayoutParams(dp(56),dp(56),Gravity.CENTER))
@@ -347,6 +401,7 @@ class Main:Activity(),SensorEventListener {
                 if(frame==null){v.postDelayed(this,140);return}
                 val chosen=tap;tap=null
                 val engine=director
+                val limit=if(auto)gentleZoom(l.mega,l.maximum) else 1f
                 worker.execute{
                     val small=Bitmap.createScaledBitmap(frame,W,H,true)
                     val p=IntArray(W*H);small.getPixels(p,0,W,0,0,W,H)
@@ -362,11 +417,18 @@ class Main:Activity(),SensorEventListener {
                     }.getOrNull() else null
                     val detected=if(engine.searching&&chosen==null&&face==null) detect(frame) else emptyList()
                     if(small!==frame)small.recycle()
+                    val result=engine.process(p,face,chosen,detected){spot->
+                        if(detected.size>1)score{it.rate(frame,spot,1.45f)}?:5f else 5f
+                    }
+                    val z=if(result.ready&&result.light>=43&&limit>1.01f&&(result.point?.area?:1f)<.43f){
+                        val full=score{it.rate(frame)}
+                        val crop=score{it.rate(frame,result.point,limit)}
+                        if(full!=null&&crop!=null)framingZoom(full,crop,limit) else limit
+                    }else 1f
                     frame.recycle()
-                    val result=engine.process(p,face,chosen,detected)
                     runOnUiThread{
                         if(lens===l&&active){
-                            if(director===engine&&guide&&!locked&&!tutorial&&l.ready)showResult(l,result)
+                            if(director===engine&&guide&&!locked&&!tutorial&&l.ready)showResult(l,result,z)
                             v.postDelayed(this,130)
                         }
                     }
@@ -375,7 +437,7 @@ class Main:Activity(),SensorEventListener {
         }
         v.postDelayed(poll,420)
     }
-    fun showResult(l:Lens,s:Suggestion){
+    fun showResult(l:Lens,s:Suggestion,z:Float){
         val q=s.point
         finder.point=q;finder.invalidate()
         val low=s.light<43
@@ -383,10 +445,11 @@ class Main:Activity(),SensorEventListener {
             s.lost->"Lost the subject. Tap it to try again."
             low->"Try more light before zooming in"
             q==null->if(noModel)"Basic guide  ·  Tap a subject" else "Tap a subject or try another angle"
-            abs(q.x-W/2)>7||abs(q.y-H/2)>9->if(q.face)"Bring the face to the centre" else if(q.name.isNotBlank()) "Centre the "+q.name else "Pan toward the green corners"
+            abs(q.x-W/2)>7||abs(q.y-H/2)>9->if(q.face)"Bring the face to the centre" else if(q.name.isNotBlank()) "Centre the "+q.name else "Pan toward the mint dot"
             !s.ready->"Hold still…"
             else->"Framed  ·  Take the shot"
         }
+        if(s.lost)locked=true
         if(q==null||!s.ready||low)return
         val currentFinder=finder
         currentFinder.postDelayed({
@@ -396,7 +459,7 @@ class Main:Activity(),SensorEventListener {
             }
         },2400)
         locked=true;finder.locked=true
-        val z=if(auto&&q.area<.43f)gentleZoom(l.mega,l.maximum) else 1f
+
         val x=q.x.toFloat()/W;val y=q.y.toFloat()/H
         if(z<=1.01f){l.aim(1f,x,y);return}
         tip.text="Framing…"
@@ -431,8 +494,9 @@ class Main:Activity(),SensorEventListener {
         if(raw!==portrait)raw.recycle()
         return portrait
     }
-    fun openPhoto(data:ByteArray,rotation:Int){
-        release();angle=rotation;page="decoding";busy=true;tip.text="Preparing the photo…"
+    fun openPhoto(data:ByteArray,rotation:Int,fromGallery:Boolean=false){
+        imported=fromGallery;learned=false;originalSaved=false;savedGrade=null
+        release();angle=rotation;page="decoding";busy=true;if(!imported)tip.text="Preparing the photo…"
         worker.execute{
             val out=runCatching{
                 val image=decode(data,990000)
@@ -440,14 +504,24 @@ class Main:Activity(),SensorEventListener {
                 val p=IntArray(144*192)
                 sample.getPixels(p,0,144,0,0,144,192)
                 val obj=detect(image).maxByOrNull{it.score+minOf(.2f,it.area)}
-                image to analyse(p,144,obj)
+                val stats=analyse(p,144,obj)
+                scene=describe(p,obj?.name=="person")
+                val rgb=IntArray(224*224)
+                val sample224=Bitmap.createScaledBitmap(image,224,224,true)
+                sample224.getPixels(rgb,0,224,0,0,224,224)
+                if(sample224!==image)sample224.recycle()
+                val candidates=alternatives(stats.grade)
+                val scores=candidates.mapNotNull{g->score{it.rate(Develop(g).render(rgb,224,224,0,0,224))}}
+                val ranked=scores.size==candidates.size
+                neutralAuto=if(ranked)chooseGrade(candidates,scores) else stats.grade
+                image to Analysis(neutralAuto,if(ranked)"NIMA  ·  "+stats.summary else "Basic  ·  "+stats.summary)
             }.getOrNull()
             runOnUiThread{
                 if(!isDestroyed){
                     busy=false
                     if(out!=null){
-                        original=data;preview=out.first;autoValues=out.second.grade;autoSummary=out.second.summary;undo.clear();redo.clear();group=0;band=0
-                        grade=Grade();tool=0;editMode=0;review()
+                        original=data;preview=out.first;refreshAuto();autoSummary=out.second.summary;undo.clear();redo.clear();group=0;band=0
+                        grade=Grade();wheel=1;editMode=0;review()
                     }else{toast("Couldn’t open this photo.");if(active)live() else page="live"}
                 }
             }
@@ -477,20 +551,27 @@ class Main:Activity(),SensorEventListener {
         }
         return out
     }
-    fun render(image:ImageView,base:Bitmap,delay:Long=0){
+    private var pendingDrag:PhotoView?=null
+    fun render(image:PhotoView,base:Bitmap,hist:Histogram,delay:Long=0){
+        fun show(b:Bitmap){image.show(b);if(hist.visibility==View.VISIBLE)hist.update(b)}
+        if(delay>0&&pendingDrag===image)return
+        pendingDrag=if(delay>0)image else null
         val token=++generation;val g=grade
-        if(g==Grade()){image.setImageBitmap(base);return}
-        if(latestGrade==g&&latest!=null){image.setImageBitmap(latest);return}
+        if(g==Grade()){pendingDrag=null;show(base);return}
+        if(latestGrade==g&&latest!=null){pendingDrag=null;show(latest!!);return}
         image.postDelayed({
             if(generation!=token||isDestroyed||worker.isShutdown)return@postDelayed
+            val current=grade
             worker.execute{
                 if(token!=generation)return@execute
-                val developed=runCatching{applyGrade(base,g)}.getOrNull()
+                val developed=runCatching{applyGrade(base,current)}.getOrNull()
                 runOnUiThread{
                     if(token==generation&&page=="review"&&!isDestroyed){
-                        latest=developed;latestGrade=g
-                        image.setImageBitmap(developed?:base)
+                        pendingDrag=null
+                        latest=developed;latestGrade=current
+                        show(developed?:base)
                         if(developed==null)toast("Preview unavailable")
+                        if(grade!=current)render(image,base,hist,16L)
                     }else developed?.recycle()
                 }
             }
@@ -504,8 +585,8 @@ class Main:Activity(),SensorEventListener {
                 val actions=android.app.AlertDialog.Builder(this).setTitle(names[i])
                 if(saved!=null)actions.setPositiveButton("Apply"){_,_->
                     val values=saved.split(",").mapNotNull{it.toIntOrNull()}
-                    if(values.size==labels.size){
-                        val old=grade;grade=Grade(values);remember(old);editMode=2;review()
+                    if(values.size==labels.size||values.size==46){
+                        val old=grade;grade=Grade(values+List(labels.size-values.size){0});remember(old);editMode=2;review()
                     }
                 }
                 actions.setNeutralButton(if(saved==null)"Save current" else "Replace…"){_,_->
@@ -519,100 +600,143 @@ class Main:Activity(),SensorEventListener {
                 }.setNegativeButton("Cancel",null).show()
             }.setNegativeButton("Close",null).show()
     }
+    private fun options(){
+        val toggle=if(learning)"Pause personal Auto" else "Enable personal Auto"
+        android.app.AlertDialog.Builder(this).setTitle("Editor")
+            .setItems(arrayOf("Reset adjustments","My looks",toggle,"Clear preferences ("+taste().count+")","Editing tips")){_,i->
+                when(i){
+                    0->{val old=grade;grade=Grade();remember(old);editMode=0;review()}
+                    1->looks()
+                    2,3->android.app.AlertDialog.Builder(this).setTitle(if(i==3)"Forget saved preferences?" else toggle)
+                        .setMessage(if(i==3)"Removes learned adjustments. Your photos and saved looks stay intact."
+                            else "When enabled, Auto learns light and colour corrections from the first manual edit you save for each open photo. Up to 48 sets of numbers stay on this device. Pause to stop using them.")
+                        .setPositiveButton(if(i==3)"Clear" else if(learning)"Pause" else "Enable"){_,_->
+                            if(i==3)prefs.edit().remove("taste").apply()
+                            else prefs.edit().putBoolean("learning",!learning).apply()
+                            refreshAuto();toast("Tap Auto to apply");review()
+                        }.setNegativeButton("Cancel",null).show()
+                    else->android.app.AlertDialog.Builder(this).setTitle("Editing tips")
+                        .setMessage("Swipe the tool row for more panels. Scroll through sliders and double-tap a label to reset. Drag a wheel or curve directly. Pinch for detail and hold the preview for the original.")
+                        .setPositiveButton("Done",null).show()
+                }
+            }.show()
+    }
+    private fun leave(){
+        if(busy)return
+        if((!imported&&!originalSaved&&savedGrade==null)||(grade!=Grade()&&grade!=savedGrade)){
+            android.app.AlertDialog.Builder(this).setTitle("Discard unsaved changes?")
+                .setPositiveButton("Discard"){_,_->live()}.setNegativeButton("Keep editing",null).show()
+        }else live()
+    }
+    private var originalSaved=false
+    private var savedGrade:Grade?=null
     fun review(){
         val base=preview?:return
         val r=root("review")
-        r.slot(row().apply{
-            slot(button("Retake"){live()},46)
-            slot(button("Undo"){move(undo,redo)},46)
-            slot(button("Redo"){move(redo,undo)},46)
-            slot(button("Reset"){val prev=grade;grade=Grade();remember(prev);editMode=0;review()},46)
-        },46)
-        val image=ImageView(this).apply{setImageBitmap(latest?:base)}
-        r.slot(image,0,1f)
-        render(image,base)
-        val caption=when(editMode){
-            0->"Hold the photo to compare after editing"
-            1->autoSummary
-            else->when{group==4&&grade[14]+grade[16]==0->"Raise Shadow tone or Light tone to see hue changes"
-                group==3->"Adjust "+bands[band].lowercase()+" areas only"
-                else->"Hold for original  ·  Double-tap a value to reset"}
+        val image=PhotoView(this,base).apply{show(latest?:base);contentDescription="Photo preview"}
+        val hist=Histogram(this).apply{visibility=if(prefs.getBoolean("hist",false))View.VISIBLE else View.GONE}
+        val top=row()
+        top.slot(badge("back","Back to camera"){leave()},46)
+        val back=badge("undo","Undo"){move(undo,redo)}
+        val forward=badge("redo","Redo"){move(redo,undo)}
+        fun history(){
+            back.alpha=if(undo.isEmpty()) .38f else 1f
+            forward.alpha=if(redo.isEmpty()) .38f else 1f
         }
-        val compare=label(caption,13,sand)
-        image.setOnTouchListener{_,e->
-            if(e.actionMasked==MotionEvent.ACTION_DOWN){
-                generation++;image.setImageBitmap(base);compare.text="Original"
-            }else if(e.actionMasked==MotionEvent.ACTION_UP||e.actionMasked==MotionEvent.ACTION_CANCEL){
-                compare.text=caption;render(image,base)
-            }
-            true
+        history()
+        top.slot(back,46);top.slot(forward,46)
+        lateinit var toggle:Badge
+        toggle=badge("hist","RGB histogram",hist.visibility==View.VISIBLE){
+            toggle.lit=!toggle.lit;toggle.invalidate()
+            hist.visibility=if(toggle.lit)View.VISIBLE else View.GONE
+            if(toggle.lit)hist.update(image.developed)
+            prefs.edit().putBoolean("hist",toggle.lit).apply()
         }
-        r.slot(compare,32)
-        r.slot(row().apply{
-            slot(button("✦  Auto",editMode==1){
-                val prev=grade;grade=autoValues;remember(prev);editMode=1;review()
-            },44)
-            slot(button("Manual",editMode==2){editMode=2;review()},44)
-            slot(button("Looks"){looks()},44)
-        },50)
-        if(editMode==2){
-            fun strip(titles:List<String>,selected:Int,action:(Int)->Unit):HorizontalScrollView{
-                val line=row()
-                val scroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(line)}
-                titles.forEachIndexed{i,t->
-                    val v=label(t,14,if(i==selected)MINT else sand)
-                    v.setPadding(dp(12),0,dp(12),0)
-                    if(i==selected)v.background=pill(0xff24332c.toInt())
-                    v.setOnClickListener{if(!busy)action(i)}
-                    line.addView(v,-2,dp(38))
-                    if(i==selected)scroll.post{scroll.scrollTo(max(0,v.left-(scroll.width-v.width)/2),0)}
-                }
-                return scroll
+        top.slot(toggle,46)
+        top.slot(badge("options","Editor options"){options()},46)
+        top.addView(button("Save",true){
+            when{
+                imported->save(true)
+                grade==Grade()->save(false)
+                else->android.app.AlertDialog.Builder(this).setTitle("Save to Pictures/FRAME")
+                    .setItems(arrayOf("Edited copy","Original photo")){_,i->save(i==0)}.show()
             }
-            r.slot(strip(groups,group){group=it;tool=controls(it,band).first;review()},43)
-            if(group==3)r.slot(strip(bands,band){band=it;tool=controls(3,it).first+((tool-22)%3);review()},42)
-            val range=controls(group,band)
-            if(tool !in range)tool=range.first
-            r.slot(strip(range.map{labels[it]},tool-range.first){tool=range.first+it;review()},43)
-            val value=label(labels[tool]+"   "+grade.value(tool),14,MINT)
-            val gesture=GestureDetector(this,object:GestureDetector.SimpleOnGestureListener(){
-                override fun onDown(e:MotionEvent)=true
-                override fun onDoubleTap(e:MotionEvent):Boolean{
-                    if(!busy){val prev=grade;grade=grade.adjusted(tool,0);remember(prev);review()}
-                    return true
+        }.apply{textSize=14f;background=pill(MINT)},dp(73),dp(34))
+        r.slot(top,52)
+        val pane=FrameLayout(this)
+        pane.setBackgroundColor(0xff090a0b.toInt())
+        pane.addView(image,FrameLayout.LayoutParams(-1,-1))
+        pane.addView(hist,FrameLayout.LayoutParams(dp(126),dp(60),Gravity.END or Gravity.TOP).apply{
+            topMargin=dp(8);marginEnd=dp(8)
+        })
+        r.slot(pane,0,1f)
+        render(image,base,hist)
+        val hint="Hold to compare   ·   Pinch for detail"
+        val status=label(if(editMode==1)autoSummary else hint,13,sand).apply{
+            maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
+        }
+        image.compare={on->status.text=if(on)"Original" else if(editMode==1)autoSummary else hint}
+        r.slot(status,36)
+        val autoButton=button(if(learning)"✦  My Auto" else "✦  Auto"){
+            val old=grade;grade=autoValues;remember(old);editMode=1;review()
+        }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(0xff243a30.toInt())}
+        val tools=row()
+        val scroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(tools)}
+        groups.forEachIndexed{i,t->
+            val tab=Category(this,i,i==group)
+            tab.contentDescription=t
+            tab.setOnClickListener{if(!busy){group=i;review()}}
+            tools.addView(tab,LinearLayout.LayoutParams(dp(if(i==group)95 else 40),dp(40)).apply{marginEnd=dp(6)})
+            if(i==group)scroll.post{scroll.scrollTo(max(0,tab.left-(scroll.width-tab.width)/2),0)}
+        }
+        r.slot(row().apply{
+            addView(autoButton,dp(if(learning)90 else 71),dp(40))
+            addView(View(this@Main),dp(5),1)
+            slot(scroll,40)
+        },54)
+        r.slot(View(this).apply{setBackgroundColor(0xff303337.toInt())},1)
+        val panel=row(true)
+        panel.setPadding(dp(3),dp(8),dp(5),dp(14))
+        fun edit(g:Grade,end:Boolean){
+            if(busy)return
+            grade=g;editMode=2;status.text=hint;autoButton.background=null
+            for(i in 0 until panel.childCount)panel.getChildAt(i).invalidate()
+            render(image,base,hist,if(end)0 else 32)
+            if(end)panel.post{history()}
+        }
+        fun slider(i:Int){panel.slot(StripSlider(this,i,::edit),62)}
+        if(group==3){
+            val line=row()
+            bands.forEachIndexed{i,t->
+                val swatch=View(this).apply{
+                    contentDescription=t
+                    background=pill(swatches[i]).apply{if(i==band)setStroke(dp(3),WHITE)}
+                    setOnClickListener{if(!busy){band=i;review()}}
                 }
-            })
-            value.setOnTouchListener{_,e->gesture.onTouchEvent(e)}
-            r.slot(value,30)
-            val activeTool=tool
-            val seek=SeekBar(this)
-            val floor=minimum(tool)
-            seek.max=maximum(tool)-floor;seek.progress=grade[tool]-floor
-            seek.contentDescription=labels[tool]
-            seek.progressTintList=android.content.res.ColorStateList.valueOf(MINT)
-            seek.thumbTintList=seek.progressTintList
-            var before=grade
-            seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-                override fun onProgressChanged(s:SeekBar,p:Int,user:Boolean){
-                    if(!busy&&user){
-                        grade=grade.adjusted(activeTool,p+floor)
-                        if(group==4)compare.text=if(grade[14]+grade[16]==0)"Raise Shadow tone or Light tone to see hue changes" else "Hold for original"
-                        value.text=labels[activeTool]+"   "+grade.value(activeTool)
-                        render(image,base,42)
-                    }
-                }
-                override fun onStartTrackingTouch(s:SeekBar){before=grade}
-                override fun onStopTrackingTouch(s:SeekBar){remember(before);render(image,base)}
-            })
-            r.slot(seek,44)
+                line.slot(FrameLayout(this).apply{addView(swatch,FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER))},44)
+            }
+            panel.slot(line,44)
+        }
+        if(group==4){
+            val line=row()
+            listOf("Shadows","Midtones","Highlights").forEachIndexed{i,t->
+                line.slot(button(t){wheel=i;review()}.apply{
+                    textSize=13f
+                    if(wheel==i){background=pill(0xff243a30.toInt());setTextColor(MINT)}
+                },36)
+            }
+            panel.slot(line,40)
+            panel.slot(ToneCanvas(this,wheel,::edit),156)
+            val hue=listOf(13,46,15)[wheel]
+            for(i in listOf(hue,hue+1,48+wheel,51,17))slider(i)
         }else{
-            val message=if(editMode==1)"Open Manual to fine-tune this grade." else "Choose a finish or keep the original."
-            r.slot(label(message,14,WHITE),50)
+            if(group==2)panel.slot(ToneCanvas(this,-1,::edit),136)
+            for(i in controls(group,band))slider(i)
         }
-        r.slot(row().apply{
-            slot(button("Save original"){save(false)},48)
-            slot(button("Save edit",true){if(editMode==0)toast("Choose Auto or Manual first") else save(true)},48)
-        },58)
+        val body=ScrollView(this).apply{addView(panel);isVerticalScrollBarEnabled=true}
+        val height=resources.configuration.screenHeightDp
+        r.slot(body,(height*.32f).roundToInt().coerceIn(140,305))
+        appear(panel)
     }
     fun save(edited:Boolean){
         val data=original?:return
@@ -644,7 +768,15 @@ class Main:Activity(),SensorEventListener {
                     check(contentResolver.update(uri,values,null,null)>0)
                 }catch(e:Throwable){contentResolver.delete(uri,null,null);throw e}
             }.isSuccess
-            runOnUiThread{busy=false;toast(if(ok)"Saved $kind to Pictures/FRAME" else "Couldn’t save. Check free storage.")}
+            runOnUiThread{
+                if(ok){if(edited)savedGrade=effect else originalSaved=true}
+                if(ok&&edited&&learning&&editMode==2&&!learned&&effect!=Grade()&&effect.v.take(10)!=autoValues.v.take(10)){
+                    val memory=taste()
+                    memory.learn(scene,neutralAuto,effect)
+                    prefs.edit().putString("taste",memory.serialize()).apply()
+                    learned=true
+                }
+                busy=false;toast(if(ok)"Saved $kind to Pictures/FRAME" else "Couldn’t save. Check free storage.")}
         }
     }
 }

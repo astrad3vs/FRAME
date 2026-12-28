@@ -2,23 +2,23 @@ package studio.frame
 
 import kotlin.math.*
 
-val groups=listOf("Light","Colour","Curve","Mixer","Grading","Detail")
+val groups=listOf("Light","Colour","Curve","Mixer","Grade","Detail")
 val bands=listOf("Red","Orange","Yellow","Green","Aqua","Blue","Purple","Pink")
 val labels=listOf("Exposure","Contrast","Highlights","Shadows","Whites","Blacks",
     "Warmth","Tint","Vibrance","Saturation","Low","Mid","High",
     "Shadow hue","Shadow tone","Light hue","Light tone","Balance",
-    "Sharpen","Texture","Vignette","Grain")+bands.flatMap{listOf("Hue","Saturation","Luminance")}
+    "Sharpen","Texture","Vignette","Grain")+bands.flatMap{listOf("Hue","Saturation","Luminance")}+listOf("Midtone hue","Midtone tone","Shadow light","Midtone light","Highlight light","Blending")
 fun controls(group:Int,band:Int)=when(group){
     0->0..5;1->6..9;2->10..12;3->(22+band*3)..(24+band*3);4->13..17;else->18..21
 }
-fun minimum(i:Int)=when(i){13,14,15,16,18,21->0;else->-100}
-fun maximum(i:Int)=if(i==13||i==15)359 else 100
+fun minimum(i:Int)=when(i){13,14,15,16,18,21,46,47,51->0;else->-100}
+fun maximum(i:Int)=if(i==13||i==15||i==46)359 else 100
 data class Grade(val v:List<Int> = List(labels.size){0}){
     operator fun get(i:Int)=v[i]
     fun adjusted(i:Int,n:Int)=Grade(v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
     fun value(i:Int)=when(i){
         0->java.lang.String.format(java.util.Locale.US,"%+.2f EV",v[i]/50f)
-        13,15->"${v[i]}°"
+        13,15,46->"${v[i]}°"
         else->if(v[i]>0)"+${v[i]}" else v[i].toString()
     }
 }
@@ -75,12 +75,12 @@ private fun byte(v:Float)=(v+.5f).toInt().coerceIn(0,255)
 class Develop(val g:Grade){
     val tone=FloatArray(256)
     private val hues=floatArrayOf(0f,32f,61f,120f,180f,232f,275f,325f,360f)
-    private val mixer=(22 until labels.size).any{g[it]!=0}
-    private val split=g[14]+g[16]>0
+    private val mixer=(22 until 46).any{g[it]!=0}
+    private val split=g[14]+g[16]+g[47]+abs(g[48])+abs(g[49])+abs(g[50])>0
     private val details=g[18]!=0||g[19]!=0
     private val shift=Array(3){FloatArray(360)}
     private fun wheel(h:Int)=FloatArray(3){cos((h-120*it)*Math.PI/180).toFloat()}
-    private val cool=wheel(g[13]);private val light=wheel(g[15])
+    private val cool=wheel(g[13]);private val light=wheel(g[15]);private val middle=wheel(g[46])
     init{
         val ev=2.0.pow(g[0]/110.0).toFloat()
         val curve=floatArrayOf(0f,g[10]*.38f,g[11]*.38f,g[12]*.38f,0f)
@@ -135,7 +135,13 @@ class Develop(val g:Grade){
             r+=delta+(r-avg)*boost;a+=delta+(a-avg)*boost;b+=delta+(b-avg)*boost
             if(split){
                 val t=(lum/255f+g[17]*.004f).coerceIn(0f,1f)
-                val s=(1-t)*(1-t)*g[14]*.68f;val l=t*t*g[16]*.68f
+                val overlap=g[51]*.003f
+                val sw=(1-t)*(1-t)+overlap*t*(1-t)
+                val lw=t*t+overlap*t*(1-t)
+                val mw=4*t*(1-t)
+                val s=sw*g[14]*.68f;val l=lw*g[16]*.68f;val m=mw*g[47]*.47f
+                val lift=(sw*g[48]+mw*g[49]+lw*g[50])*.56f
+                r+=lift+m*middle[0];a+=lift+m*middle[1];b+=lift+m*middle[2]
                 r+=s*cool[0]+l*light[0];a+=s*cool[1]+l*light[1];b+=s*cool[2]+l*light[2]
             }
             if(vg!=0f){
