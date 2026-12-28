@@ -8,10 +8,10 @@ import kotlin.math.*
 
 val guides=listOf(
     "Off" to "Hide composition lines for a clean view.",
-    "Thirds" to "Place eyes or a point of interest at an intersection.",
-    "Golden ratio" to "Align your subject with a 38% or 62% crossing.",
-    "Frame in frame" to "Use a doorway or branches as a natural border.",
-    "Golden spiral" to "Lead the eye along a curve to the small end.",
+    "Rule of Thirds" to "Place eyes or a point of interest at an intersection.",
+    "Golden Ratio Grid" to "Align your subject with a 38% or 62% crossing.",
+    "Frame in a Frame" to "Aim at a doorway or window. The guide follows clear edges.",
+    "Golden Spiral" to "Lead the eye along a curve to the small end.",
     "Symmetry" to "Balance both halves around the central axis.",
     "Leading lines" to "Line up a road or path toward the vanishing point.",
     "Diagonals" to "Follow the sloping lines to create movement.",
@@ -23,19 +23,22 @@ val guides=listOf(
     "S curve" to "Follow a winding road or river through the scene."
 )
 
-fun drawGuide(c:Canvas,w:Float,h:Float,id:Int,flip:Boolean,ink:Int,stroke:Float){
+fun drawGuide(c:Canvas,w:Float,h:Float,id:Int,flip:Boolean,ink:Int,stroke:Float,border:FloatArray?=null){
     if(id==0||w<=0||h<=0)return
     c.save();c.clipRect(0f,0f,w,h)
-    if(flip)c.scale(-1f,-1f,w/2,h/2)
+    if(flip&&id!=3)c.scale(-1f,-1f,w/2,h/2)
     val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=ink;style=Paint.Style.STROKE;strokeWidth=stroke;strokeCap=Paint.Cap.ROUND}
     fun line(x:Float,y:Float,u:Float,v:Float)=c.drawLine(x*w,y*h,u*w,v*h,p)
     fun ring(x:Float,y:Float,r:Float)=c.drawCircle(x*w,y*h,r*min(w,h),p)
     when(id){
         1,2->{val a=if(id==1)1/3f else .381966f
             for(i in listOf(a,1-a)){line(i,0f,i,1f);line(0f,i,1f,i)}}
-        3->{c.drawRect(.14f*w,.13f*h,.86f*w,.87f*h,p)
-            for(i in listOf(.14f,.86f))for(j in listOf(.13f,.87f))
-                line(i,j,if(i<.5f)0f else 1f,if(j<.5f)0f else 1f)}
+        3->{
+            val (l,t,r,b)=border?:floatArrayOf(.14f,.13f,.86f,.87f)
+            c.drawRect(l*w,t*h,r*w,b*h,p)
+            for(x in listOf(l,r))for(y in listOf(t,b))
+                line(x,y,if(x==l)0f else 1f,if(y==t)0f else 1f)
+        }
         4->{
             val path=Path()
             for(i in 0..240){
@@ -124,7 +127,7 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
                 else finder.layoutId=i
                 refresh();rebuild()
             }
-            cards.addView(card,dp(if(film)85 else 110),-2)
+            cards.addView(card,dp(if(film)85 else 138),-2)
             if(active)rail.post{rail.smoothScrollTo(max(0,card.left-(rail.width-card.width)/2),0)}
         }
     }

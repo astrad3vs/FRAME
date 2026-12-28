@@ -84,7 +84,9 @@ class Badge(context:Context,val kind:String):View(context){
 }
 
 class Finder(ctx:Context):View(ctx){
+    val opening=Opening()
     var layoutId=1
+        set(value){field=value;if(value!=3)opening.reset()}
     var reverse=false
     var proposal:Crop?=null
     var guiding=true
@@ -103,8 +105,8 @@ class Finder(ctx:Context):View(ctx){
         c.save()
         if(target!=null)c.translate(w*target.left/W,h*target.top/H)
         val size=if(target==null)1f else .7f
-        drawGuide(c,w*size,h*size,layoutId,reverse,0x44000000,dp*1.8f)
-        drawGuide(c,w*size,h*size,layoutId,reverse,0xcaffffff.toInt(),dp*.83f)
+        drawGuide(c,w*size,h*size,layoutId,reverse,0x44000000,dp*1.8f,opening.bounds)
+        drawGuide(c,w*size,h*size,layoutId,reverse,0xcaffffff.toInt(),dp*.83f,opening.bounds)
         c.restore()
         val cx=w/2;val cy=h/2
         proposal?.let{crop->

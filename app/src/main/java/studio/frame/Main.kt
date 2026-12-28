@@ -185,7 +185,7 @@ class Main:Activity(),SensorEventListener {
     }
     fun permission(){
         val r=root("live")
-        r.slot(label("FRAME.",40),0,1f)
+        r.slot(label("FRAME",40),0,1f)
         r.slot(label("Allow camera access to see live suggestions.\nYour photos stay on this device.",16,sand),100)
         fun ask(){tried=true;requestPermissions(arrayOf(Manifest.permission.CAMERA),1)}
         r.slot(button("Allow camera",true){ask()},52)
@@ -461,6 +461,16 @@ class Main:Activity(),SensorEventListener {
         val poll=object:Runnable{
             override fun run(){
                 if(lens!==l||!active||!l.ready)return
+                if(finder.layoutId==3&&!tutorial){
+                    v.getBitmap(W,H)?.let{image->
+                        val data=IntArray(W*H)
+                        image.getPixels(data,0,W,0,0,W,H)
+                        image.recycle()
+                        val crop=finder.proposal
+                        finder.opening.update(data,W,H,crop?.left?:0,crop?.top?:0,if(crop==null)1f else .7f)
+                        finder.invalidate()
+                    }
+                }
                 if(!guide||locked||tutorial){v.postDelayed(this,200);return}
                 if(scouting){
                     val view=finder

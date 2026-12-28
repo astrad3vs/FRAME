@@ -1,6 +1,8 @@
-# FRAME. 0.7 · Android preview
+# FRAME v0.7 · Android preview
 
 **[Download FRAME 0.7 for Android](https://github.com/astrad3vs/FRAME/raw/refs/heads/main/FRAME-0.7.apk)** · Signed APK · Android 10+
+
+Build 8 appears as FRAME on Android. Golden Ratio Grid uses 38.2% and 61.8% divisions. Golden Spiral is a separate curved guide. Frame in a Frame follows strong horizontal and vertical edges around openings and falls back to a centred guide.
 
 An offline camera and photo editor for Android 10 and newer. The signed 0.7 preview updates 0.6 in place with its existing application ID and signing certificate. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
 
@@ -8,7 +10,7 @@ An offline camera and photo editor for Android 10 and newer. The signed 0.7 prev
 
 Open **Guides** below the camera, swipe through the diagrams and tap one for a short shooting tip. Flip rotates the pattern by 180 degrees. Off removes the guide. The selected diagram appears on the camera preview and inside a locked Scout crop. Guides never appear in your JPEG.
 
-The thirteen guides are rule of thirds, golden ratio, frame in frame, golden spiral, symmetry, leading lines, diagonals, triangle, negative space, horizon, portrait, reflection and S curve. These are visual aids. Director and Scout still make their own subject and crop recommendations.
+The thirteen guides are rule of thirds, golden ratio grid, frame in a frame, golden spiral, symmetry, leading lines, diagonals, triangle, negative space, horizon, portrait, reflection and S curve. These are visual aids. Director and Scout still make their own subject and crop recommendations.
 
 Open **Film** to choose Clean, Chrome, Portra, Coast or Noir and set strength. Both camera selections are remembered. Live colour uses a lightweight hardware colour transform. After capture the full recipe adds tonal detail and effects such as grain. Imported photos start clean. The original JPEG is always available for unfiltered export.
 

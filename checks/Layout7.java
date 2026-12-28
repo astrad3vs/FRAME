@@ -43,7 +43,7 @@ public class Layout7 {
                     tap(sheet,title);settle();
                     if(m.getFinder().getLayoutId()!=j)throw new AssertionError(title);
                 }
-                tap(sheet,"Golden ratio");tap(sheet,"Flip");settle();
+                tap(sheet,"Golden Ratio Grid");tap(sheet,"Flip");settle();
                 if(!m.getFinder().getReverse())throw new AssertionError("flip");
                 shot(sheet,"Guides");
             }else{
