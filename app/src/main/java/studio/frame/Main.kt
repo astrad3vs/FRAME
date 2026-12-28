@@ -748,8 +748,8 @@ class Main:Activity(),SensorEventListener {
         worker.execute{
             val ok=runCatching{
                 val values=ContentValues().apply{
-                    put("display_name","FRAME_${System.currentTimeMillis()}_$kind.jpg")
-                    put("mime_type","image/jpeg");put("relative_path","Pictures/FRAME");put("is_pending",1)
+                    put(MediaStore.MediaColumns.DISPLAY_NAME,"FRAME_${System.currentTimeMillis()}_$kind.jpg")
+                    put(MediaStore.MediaColumns.MIME_TYPE,"image/jpeg");put(MediaStore.MediaColumns.RELATIVE_PATH,"Pictures/FRAME");put(MediaStore.MediaColumns.IS_PENDING,1)
                 }
                 val uri=contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)!!
                 try{
@@ -764,7 +764,7 @@ class Main:Activity(),SensorEventListener {
                             copy.recycle()
                         }
                     }
-                    values.clear();values.put("is_pending",0)
+                    values.clear();values.put(MediaStore.MediaColumns.IS_PENDING,0)
                     check(contentResolver.update(uri,values,null,null)>0)
                 }catch(e:Throwable){contentResolver.delete(uri,null,null);throw e}
             }.isSuccess

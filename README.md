@@ -43,7 +43,7 @@ The app has no network permission. It uses Camera2, conventional sRGB processing
 
 ## Build
 
-Open the folder containing settings.gradle in Android Studio with JDK 17 and SDK 35. Run `./gradlew assembleDebug` on macOS or Linux, or `gradlew.bat assembleDebug` on Windows. The output is under app/build/outputs/apk/debug. The manual Android preview workflow is also available in GitHub Actions. Each build environment may have a different debug signing key. No private signing key is stored here. The distributed preview uses the Gradle-compiled app code, packaged and signed using the Android SDK tools.
+Open the folder containing settings.gradle in Android Studio with JDK 17 and SDK 35. Run `./gradlew assembleDebug` on macOS or Linux, or `gradlew.bat assembleDebug` on Windows. The output is under app/build/outputs/apk/debug. The manual Android preview workflow is also available in GitHub Actions. Each build environment may have a different debug signing key. No private signing key is stored here. The distributed APK uses the Kotlin compiler and Android SDK tools directly. Its application ID is studio.frame.director.preview4.
 
 ## Model provenance
 
