@@ -1,0 +1,173 @@
+package studio.frame
+
+import android.content.Context
+import android.graphics.*
+import android.hardware.camera2.*
+import android.media.ImageReader
+import android.os.*
+import android.util.Size
+import android.view.*
+import kotlin.math.abs
+
+@Suppress("DEPRECATION")
+class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val photo:(ByteArray,Int)->Unit) :
+    TextureView.SurfaceTextureListener {
+    private val manager=view.context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+    private val handler=Handler(Looper.getMainLooper())
+    private var camera:CameraDevice?=null
+    private var session:CameraCaptureSession?=null
+    private var jpeg:ImageReader?=null
+    private var surface:Surface?=null
+    private var closed=false
+    private var pending=false
+    private var angle=90
+    private var af=0
+    private var sensor:Rect?=null
+    private var canFocus=false
+    private var canMeter=false
+    private var freeform=false
+    private var detail=false
+    private var denoise=false
+    private var crop:Rect?=null
+    private var spot:Rect?=null
+    var maximum=1f
+    var mega=0f
+    var zoom=1f
+    val ready get()=session!=null && !closed && !pending
+    private fun configure(p:CaptureRequest.Builder){
+        p.set(CaptureRequest.CONTROL_AF_MODE,af)
+        crop?.let{p.set(CaptureRequest.SCALER_CROP_REGION,it)}
+        spot?.let {
+            val zone=arrayOf(android.hardware.camera2.params.MeteringRectangle(it,900))
+            if(canFocus)p.set(CaptureRequest.CONTROL_AF_REGIONS,zone)
+            if(canMeter)p.set(CaptureRequest.CONTROL_AE_REGIONS,zone)
+        }
+    }
+    fun aim(z:Float,x:Float=.5f,y:Float=.5f,offset:Boolean=false):Boolean{
+        val c=camera?:return false
+        val full=sensor?:return false
+        if(!ready)return false
+        val previous=crop;val previousZoom=zoom;val previousSpot=spot
+        val u=if(front)1-x else x
+        val (nx,ny)=when(angle){
+            90->y to 1-u
+            270->1-y to u
+            180->1-u to 1-y
+            else->u to y
+        }
+        zoom=z.coerceIn(1f,maximum)
+        val w=(full.width()/zoom).toInt()/2*2
+        val h=(full.height()/zoom).toInt()/2*2
+        val cx=if(freeform&&offset)nx else .5f
+        val cy=if(freeform&&offset)ny else .5f
+        val left=(full.left+cx*full.width()-w/2).toInt().coerceIn(full.left,full.right-w)
+        val top=(full.top+cy*full.height()-h/2).toInt().coerceIn(full.top,full.bottom-h)
+        crop=Rect(left,top,left+w,top+h)
+        val d=(minOf(w,h)/12).coerceAtLeast(1)
+        val fx=(if(offset)full.left+nx*full.width() else left+nx*w).toInt().coerceIn(left+d,left+w-d)
+        val fy=(if(offset)full.top+ny*full.height() else top+ny*h).toInt().coerceIn(top+d,top+h-d)
+        spot=Rect(fx-d,fy-d,fx+d,fy+d)
+        return try{
+            val p=c.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+            p.addTarget(surface!!);configure(p)
+            session!!.setRepeatingRequest(p.build(),null,handler)
+            true
+        }catch(e:Exception){
+            crop=previous;zoom=previousZoom;spot=previousSpot;false
+        }
+    }
+    private fun fail() { if(!closed) { close();status("Camera unavailable. Switch lenses or reopen the shoot.") } }
+    override fun onSurfaceTextureAvailable(texture:SurfaceTexture,w:Int,h:Int) {
+        if(closed)return
+        try {
+            val id=manager.cameraIdList.firstOrNull {
+                manager.getCameraCharacteristics(it)[CameraCharacteristics.LENS_FACING]==
+                    if(front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
+            } ?: return fail()
+            val info=manager.getCameraCharacteristics(id)
+            angle=info[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90
+            detail=info[CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES]?.contains(CaptureRequest.EDGE_MODE_HIGH_QUALITY)==true
+            denoise=info[CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES]?.contains(CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)==true
+            sensor=info[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE]
+            canFocus=(info[CameraCharacteristics.CONTROL_MAX_REGIONS_AF]?:0)>0
+            canMeter=(info[CameraCharacteristics.CONTROL_MAX_REGIONS_AE]?:0)>0
+            freeform=info[CameraCharacteristics.SCALER_CROPPING_TYPE]==CameraCharacteristics.SCALER_CROPPING_TYPE_FREEFORM
+            maximum=(info[CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM]?:1f).coerceIn(1f,4f)
+            val modes=info[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES] ?: intArrayOf()
+            af=if(4 in modes) 4 else 0
+            val map=info[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]!!
+            fun choose(sizes:Array<Size>, limit:Int):Size {
+                val pool=sizes.filter{it.width<=limit}.ifEmpty { sizes.toList() }
+                return pool.minBy { abs(it.width.toDouble()/it.height-4.0/3)*100000-it.width }
+            }
+            val size=choose(map.getOutputSizes(SurfaceTexture::class.java),1920)
+            val still=choose(map.getOutputSizes(ImageFormat.JPEG),4200)
+            mega=still.width*still.height/1000000f
+            texture.setDefaultBufferSize(size.width,size.height)
+            val target=Surface(texture)
+            surface=target
+            val reader=ImageReader.newInstance(still.width,still.height,ImageFormat.JPEG,2)
+            jpeg=reader
+            reader.setOnImageAvailableListener({ r ->
+                if(!closed)try {
+                    val data=r.acquireLatestImage()?.use { img ->
+                        val b=img.planes[0].buffer
+                        ByteArray(b.remaining()).also { b.get(it) }
+                    }
+                    if(data!=null)photo(data,angle)
+                }catch(e:Exception){fail()}
+            },handler)
+            manager.openCamera(id,object:CameraDevice.StateCallback(){
+                override fun onOpened(c:CameraDevice){
+                    if(closed){c.close();return}
+                    camera=c
+                    try{
+                        c.createCaptureSession(listOf(target,reader.surface),object:CameraCaptureSession.StateCallback(){
+                            override fun onConfigured(s:CameraCaptureSession){
+                                if(closed)return
+                                session=s
+                                try{
+                                    val p=c.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+                                    p.addTarget(target)
+                                    p.set(CaptureRequest.CONTROL_AF_MODE,af)
+                                    s.setRepeatingRequest(p.build(),null,handler)
+                                    status("")
+                                }catch(e:Exception){ fail() }
+                            }
+                            override fun onConfigureFailed(s:CameraCaptureSession)=fail()
+                        },handler)
+                    }catch(e:Exception){fail()}
+                }
+                override fun onDisconnected(c:CameraDevice){ c.close();fail() }
+                override fun onError(c:CameraDevice,error:Int){ c.close();fail() }
+            },handler)
+        }catch(e:Exception){fail()}
+    }
+    fun shoot(){
+        val c=camera ?: return
+        val s=session ?: return
+        if(pending||closed)return
+        pending=true
+        try{
+            val p=c.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
+            p.addTarget(jpeg!!.surface)
+            p.set(CaptureRequest.JPEG_ORIENTATION,angle)
+            configure(p)
+            if(detail)p.set(CaptureRequest.EDGE_MODE,CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+            if(denoise)p.set(CaptureRequest.NOISE_REDUCTION_MODE,CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+            p.set(CaptureRequest.JPEG_QUALITY,96.toByte())
+            s.capture(p.build(),object:CameraCaptureSession.CaptureCallback(){
+                override fun onCaptureFailed(s:CameraCaptureSession,r:CaptureRequest,f:CaptureFailure)=fail()
+            },handler)
+            handler.postDelayed({if(pending&&!closed)fail()},6500)
+        }catch(e:Exception){fail()}
+    }
+    fun close(){
+        if(closed)return
+        closed=true
+        session?.close();camera?.close();jpeg?.close();surface?.release()
+    }
+    override fun onSurfaceTextureDestroyed(t:SurfaceTexture):Boolean {close();return true}
+    override fun onSurfaceTextureUpdated(t:SurfaceTexture){}
+    override fun onSurfaceTextureSizeChanged(t:SurfaceTexture,w:Int,h:Int){}
+}

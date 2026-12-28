@@ -1,0 +1,156 @@
+package studio.frame
+
+import kotlin.math.*
+
+val groups=listOf("Light","Colour","Curve","Mixer","Grading","Detail")
+val bands=listOf("Red","Orange","Yellow","Green","Aqua","Blue","Purple","Pink")
+val labels=listOf("Exposure","Contrast","Highlights","Shadows","Whites","Blacks",
+    "Warmth","Tint","Vibrance","Saturation","Low","Mid","High",
+    "Shadow hue","Shadow tone","Light hue","Light tone","Balance",
+    "Sharpen","Texture","Vignette","Grain")+bands.flatMap{listOf("Hue","Saturation","Luminance")}
+fun controls(group:Int,band:Int)=when(group){
+    0->0..5;1->6..9;2->10..12;3->(22+band*3)..(24+band*3);4->13..17;else->18..21
+}
+fun minimum(i:Int)=when(i){13,14,15,16,18,21->0;else->-100}
+fun maximum(i:Int)=if(i==13||i==15)359 else 100
+data class Grade(val v:List<Int> = List(labels.size){0}){
+    operator fun get(i:Int)=v[i]
+    fun adjusted(i:Int,n:Int)=Grade(v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
+    fun value(i:Int)=when(i){
+        0->java.lang.String.format(java.util.Locale.US,"%+.2f EV",v[i]/50f)
+        13,15->"${v[i]}°"
+        else->if(v[i]>0)"+${v[i]}" else v[i].toString()
+    }
+}
+data class Analysis(val grade:Grade,val summary:String)
+fun analyse(p:IntArray,w:Int,subject:Spot?=null):Analysis{
+    if(p.isEmpty())return Analysis(Grade(),"Original")
+    val hist=IntArray(256)
+    val subjectHist=IntArray(256)
+    var neutral=0;var warm=0L;var tint=0L;var chroma=0L;var n=0
+    val sx=(subject?.x?:60)*w/W
+    val sy=(subject?.y?:80)*(p.size/w)/H
+    for(i in p.indices){
+        val c=p[i];val y=luma(c);val r=red(c);val g=green(c);val b=blue(c)
+        val sat=maxOf(r,g,b)-minOf(r,g,b)
+        hist[y]++;chroma+=sat
+        if(sat<40 && y in 38..213){neutral++;warm+=r-b;tint+=2*g-r-b}
+        if(abs(i%w-sx)<w/6&&abs(i/w-sy)<w/6){subjectHist[y]++;n++}
+    }
+    fun quantile(q:Float,h:IntArray=hist,count:Int=p.size):Int{
+        var sum=0
+        for(i in h.indices){sum+=h[i];if(sum>=count*q)return i}
+        return 255
+    }
+    val low=quantile(.04f);val high=quantile(.96f);val mid=quantile(.5f)
+    val focus=if(subject!=null&&n>0)quantile(.5f,subjectHist,n) else mid
+    val weighted=mid*.65f+focus*.35f
+    val a=MutableList(labels.size){0}
+    a[0]=((125-weighted)*.36f).roundToInt().coerceIn(-32,if(high>245)9 else 32)
+    a[1]=((198-high+low)*.22f).roundToInt().coerceIn(-13,22)
+    a[2]=((207-high)*1.12f).roundToInt().coerceIn(-56,12)
+    a[3]=((51-low)*.84f+max(0,mid-focus)*.37f).roundToInt().coerceIn(-12,56)
+    a[4]=((236-high)*.38f).roundToInt().coerceIn(-14,16)
+    a[5]=((12-low)*.4f).roundToInt().coerceIn(-16,7)
+    if(neutral>p.size/12){
+        a[6]=(-warm.toDouble()/neutral*.68).roundToInt().coerceIn(-23,23)
+        a[7]=(tint.toDouble()/neutral*.49).roundToInt().coerceIn(-19,19)
+    }
+    a[8]=(22-(chroma/p.size).toInt()/3).coerceIn(-14,24)
+    a[9]=if(chroma/p.size>102)-7 else 0
+    if(mid>65 && low>12)a[18]=9
+    val finding=when{
+        mid-focus>35->"Lifted the darker subject"
+        high>243 && low<45->"Softened highlights and lifted shadows"
+        weighted<88->"Brightened the midtones"
+        weighted>162->"Lowered exposure"
+        high-low<130->"Added contrast"
+        else->"Balanced tones and colour"
+    }
+    return Analysis(Grade(a),finding)
+}
+
+private fun byte(v:Float)=(v+.5f).toInt().coerceIn(0,255)
+// Build tone and channel lookup tables once per edit, never per pixel.
+class Develop(val g:Grade){
+    val tone=FloatArray(256)
+    private val hues=floatArrayOf(0f,32f,61f,120f,180f,232f,275f,325f,360f)
+    private val mixer=(22 until labels.size).any{g[it]!=0}
+    private val split=g[14]+g[16]>0
+    private val details=g[18]!=0||g[19]!=0
+    private val shift=Array(3){FloatArray(360)}
+    private fun wheel(h:Int)=FloatArray(3){cos((h-120*it)*Math.PI/180).toFloat()}
+    private val cool=wheel(g[13]);private val light=wheel(g[15])
+    init{
+        val ev=2.0.pow(g[0]/110.0).toFloat()
+        val curve=floatArrayOf(0f,g[10]*.38f,g[11]*.38f,g[12]*.38f,0f)
+        for(i in 0..255){
+            val t=i/255f;val z=t*4;val j=z.toInt().coerceAtMost(3)
+            val sh=4*t*(1-t)*(1-t);val hi=4*t*t*(1-t)
+            val adj=g[2]*hi*.95f+g[3]*sh*.95f+g[4]*t*t*t*.65f+g[5]*(1-t)*(1-t)*(1-t)*.65f
+            tone[i]=i*ev+(i-128)*g[1]*.006f+adj+curve[j]*(j+1-z)+curve[j+1]*(z-j)
+        }
+        for(h in 0..359){
+            var j=0;while(h>hues[j+1])j++
+            val a=(h-hues[j])/(hues[j+1]-hues[j])
+            for(k in 0..2)shift[k][h]=g[22+3*j+k]*(1-a)+g[22+3*((j+1)%8)+k]*a
+        }
+    }
+    // One strip with optional halo rows for the local detail kernel.
+    fun render(p:IntArray,w:Int,height:Int,yBase:Int,start:Int,rows:Int):IntArray{
+        val out=IntArray(w*rows)
+        val warm=g[6]*.48f;val tint=g[7]*.32f
+        val sat=g[9]*.01f;val vibrance=g[8]*.012f
+        val vg=g[20]*.004f;val grain=g[21]*.19f
+        for(k in out.indices){
+            val i=start*w+k;val c=p[i];val x=k%w;val y=yBase+k/w
+            val lum=luma(c)
+            var delta=tone[lum]-lum
+            if(details&&x>0&&x<w-1&&y>0&&y<height-1){
+                val edge=lum-(luma(p[i-1])+luma(p[i+1])+luma(p[i-w])+luma(p[i+w]))*.25f
+                delta+=edge.coerceIn(-24f,24f)*g[18]*.018f
+                if(x>2&&x<w-3&&y>2&&y<height-3){
+                    val wide=lum-(luma(p[i-3])+luma(p[i+3])+luma(p[i-w*3])+luma(p[i+w*3]))*.25f
+                    delta+=wide.coerceIn(-40f,40f)*g[19]*.011f
+                }
+            }
+            var r=red(c)+warm+tint*.5f;var b=blue(c)-warm+tint*.5f;var a=green(c)-tint
+            val hi=maxOf(r,a,b);val lo=minOf(r,a,b);val d=hi-lo
+            var boost=sat+vibrance*(1-min(d/170f,1f))
+            if(mixer&&d>1){
+                val phase=when(hi){r->(a-b)/d;a->2+(b-r)/d;else->4+(r-a)/d}
+                val h=((phase*60+360).toInt()%360)
+                val mix=min(1f,d/38f)
+                val hue=(phase+6+shift[0][h]*.006f*mix)%6
+                boost+=shift[1][h]*.01f*mix
+                delta+=shift[2][h]*.61f*mix
+                val u=lo+d*(1-abs(hue%2-1))
+                when(hue.toInt()){
+                    0->{r=hi;a=u;b=lo};1->{r=u;a=hi;b=lo};2->{r=lo;a=hi;b=u}
+                    3->{r=lo;a=u;b=hi};4->{r=u;a=lo;b=hi};else->{r=hi;a=lo;b=u}
+                }
+            }
+            val avg=(r*3+a*6+b)*.1f
+            boost=max(-1f,boost)
+            r+=delta+(r-avg)*boost;a+=delta+(a-avg)*boost;b+=delta+(b-avg)*boost
+            if(split){
+                val t=(lum/255f+g[17]*.004f).coerceIn(0f,1f)
+                val s=(1-t)*(1-t)*g[14]*.68f;val l=t*t*g[16]*.68f
+                r+=s*cool[0]+l*light[0];a+=s*cool[1]+l*light[1];b+=s*cool[2]+l*light[2]
+            }
+            if(vg!=0f){
+                val dx=(2f*x+1)/w-1;val dy=(2f*y+1)/height-1
+                val v=1-vg*(dx*dx+dy*dy)
+                r*=v;a*=v;b*=v
+            }
+            if(grain!=0f){
+                var seed=(y*w+x)*0x45d9f3b
+                seed=(seed xor (seed ushr 16))*0x45d9f3b
+                val noise=((seed ushr 16)/32768f-1)*grain
+                r+=noise;a+=noise;b+=noise
+            }
+            out[k]=(-16777216) or (byte(r) shl 16) or (byte(a) shl 8) or byte(b)
+        }
+        return out
+    }
+}
