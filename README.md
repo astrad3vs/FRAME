@@ -1,5 +1,7 @@
 # FRAME. 0.7 · Android preview
 
+**[Download FRAME 0.7 for Android](https://github.com/astrad3vs/FRAME/raw/refs/heads/main/FRAME-0.7.apk)** · Signed APK · Android 10+
+
 An offline camera and photo editor for Android 10 and newer. The signed 0.7 preview updates 0.6 in place with its existing application ID and signing certificate. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
 
 ## Before the shutter · 0.7
