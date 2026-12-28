@@ -1,6 +1,6 @@
 # FRAME. 0.4 · Android preview
 
-An offline camera and photo editor for Android 10 and newer. This build updates FRAME 0.3 in place when both APKs have the same signing certificate. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
+An offline camera and photo editor for Android 10 and newer. This preview uses a new application ID and installs alongside 0.3. It has separate look slots and preferences. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
 
 ## Try it
 
@@ -19,7 +19,7 @@ An offline camera and photo editor for Android 10 and newer. This build updates 
 | Grade | Hue, amount and luminance for shadows, midtones and highlights, plus blending and balance |
 | Detail | Sharpening, texture, vignette and grain |
 
-There are 52 values. Hue needs a nonzero tone amount. Saved 0.3 looks open with the new values set to zero. Three named looks can be saved.
+There are 52 values. Hue needs a nonzero tone amount. The look decoder accepts older 46-value recipes, but Android keeps each preview’s settings separate. Three named looks can be saved.
 
 ## How recommendations work
 
@@ -36,14 +36,14 @@ The app has no network permission. It uses Camera2, conventional sRGB processing
 
 ## Checks
 
-- Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The 104 JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries.
+- Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The 104 JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries. A second test replays 24 synthetic pans with random noise and brightness variation across 792 frames.
 - Run `python checks/models.py path/to/FRAME.apk path/to/person.jpg` with ai-edge-litert, Pillow and NumPy. Use a clear photo containing a person. This loads both models directly from the APK and checks model outputs, repeated inference and variants of the image.
 - `checks/EditorSmoke.kt` is an Android instrumentation probe for a disposable emulator. Compile it separately with the app classes and SDK on the classpath. Use the package studio.frame.smoke and a test asset person.jpg. Sign both packages with the same test key. Run `adb shell am instrument -w studio.frame.smoke/studio.frame.smoke.EditorSmoke` after installing both and granting camera permission. The probe exercises the editor, writes screenshots under app-specific external files, and requests a copy in Pictures/FRAME. Verify that copy separately.
 - For a physical-device check, compare the same wardrobe with the reflected window visible and covered. Try a white object, a pan, tapping a textured handle and the front camera. Compare original and edited photos at full size. Simulator tests cannot establish real-world accuracy or camera performance.
 
 ## Build
 
-Open the folder containing settings.gradle in Android Studio with JDK 17 and SDK 35. Run `./gradlew assembleDebug` on macOS or Linux, or `gradlew.bat assembleDebug` on Windows. The output is under app/build/outputs/apk/debug. The manual Android preview workflow is also available in GitHub Actions. Each build environment may have a different debug signing key. No private signing key is stored here. The distributed preview was assembled with the Kotlin compiler and Android SDK tools directly.
+Open the folder containing settings.gradle in Android Studio with JDK 17 and SDK 35. Run `./gradlew assembleDebug` on macOS or Linux, or `gradlew.bat assembleDebug` on Windows. The output is under app/build/outputs/apk/debug. The manual Android preview workflow is also available in GitHub Actions. Each build environment may have a different debug signing key. No private signing key is stored here. The distributed preview uses the Gradle-compiled app code, packaged and signed using the Android SDK tools.
 
 ## Model provenance
 

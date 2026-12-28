@@ -5,9 +5,14 @@ plugins {
 android {
     namespace 'studio.frame'
     compileSdk 35
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions { jvmTarget = "1.8" }
     androidResources { noCompress += ["tflite"] }
     defaultConfig {
-        applicationId 'studio.frame.director.preview'
+        applicationId 'studio.frame.director.preview4'
         minSdk 29
         targetSdk 35
         versionCode 4
