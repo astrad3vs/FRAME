@@ -24,6 +24,9 @@ class Main:Activity(),SensorEventListener {
     val worker=Executors.newSingleThreadExecutor()
     var lens:Lens?=null
     var front=false
+    var scouting=false
+    private var capturedCrop:Crop?=null
+    private var captureMirror=false
     var guide=true
     var auto=true
     var grid=true
@@ -255,7 +258,7 @@ class Main:Activity(),SensorEventListener {
     fun reset(){
         zoomAnimation?.cancel()
         director=Director();locked=false;tap=null
-        finder.locked=false;finder.guiding=guide;finder.point=null;finder.invalidate()
+        finder.proposal=null;finder.locked=false;finder.guiding=guide&&!scouting;finder.point=null;finder.invalidate()
         if(lens?.ready==true)lens?.aim(1f)
         updateZoom()
         tip.text=if(guide)"Looking for a subject…" else "Tap to focus  ·  Pinch to zoom"
@@ -278,6 +281,7 @@ class Main:Activity(),SensorEventListener {
         top.slot(label("FRAME.",20,cream,true).apply{typeface=Typeface.DEFAULT_BOLD},48)
         val smart=label("Auto zoom",13).apply{
             setOnClickListener{
+                if(scouting){reset();return@setOnClickListener}
                 auto=!auto;prefs.edit().putBoolean("auto",auto).apply()
                 setTextColor(if(auto)MINT else sand);text=if(auto)"Auto zoom" else "Zoom off";reset()
             }
@@ -301,24 +305,29 @@ class Main:Activity(),SensorEventListener {
         r.slot(tip,46)
         val photo=button("Photo"){}
         val guided=button("Director"){}
+        val scout=button("Scout"){}
 
         fun refresh(){
             photo.setTextColor(if(guide)sand else INK)
-            guided.setTextColor(if(guide)INK else sand)
+            guided.setTextColor(if(guide&&!scouting)INK else sand)
             photo.background=if(!guide)pill(WHITE) else null
-            guided.background=if(guide)pill(MINT) else null
+            guided.background=if(guide&&!scouting)pill(MINT) else null
+            scout.setTextColor(if(scouting)INK else sand)
+            scout.background=if(scouting)pill(MINT) else null
             smart.visibility=if(guide)View.VISIBLE else View.INVISIBLE
+            if(scouting){smart.text="Rescan";smart.setTextColor(MINT);return}
             smart.text=if(auto)"Auto zoom" else "Zoom off"
             smart.setTextColor(if(auto)MINT else sand)
         }
-        fun switch(on:Boolean){
-            guide=on
+        fun switch(on:Boolean,scan:Boolean=false){
+            scouting=scan;guide=on
             prefs.edit().putBoolean("guide",guide).apply()
             if(tutorial)endTour() else reset()
             refresh()
         }
         photo.setOnClickListener{switch(false)}
         guided.setOnClickListener{switch(true)}
+        scout.setOnClickListener{switch(true,true)}
         zoomLabel=label("1×",15,MINT).apply{setOnClickListener{reset()};contentDescription="Reset zoom and guidance"}
         val zoomRow=row()
         zoomRow.background=pill(0xc0191a1c.toInt())
@@ -329,6 +338,7 @@ class Main:Activity(),SensorEventListener {
                 if(l.ready&&z<=l.maximum){
                     zoomAnimation?.cancel()
                     if(l.aim(z)){
+                        if(scouting){director=Director();finder.proposal=null;locked=false;finder.invalidate();updateZoom();return@button}
                         locked=true;finder.point=null;finder.locked=true;finder.invalidate();updateZoom()
                         tip.text="Manual zoom   ·   Tap the gold value to reset"
                     }
@@ -338,11 +348,13 @@ class Main:Activity(),SensorEventListener {
         r.slot(row().apply{
             addView(LinearLayout(this@Main).apply{
                 background=pill(0xff202125.toInt());setPadding(dp(3),dp(3),dp(3),dp(3))
-                addView(photo,dp(100),dp(38));addView(guided,dp(112),dp(38))
+                addView(photo,dp(82),dp(38));addView(guided,dp(100),dp(38));addView(scout,dp(82),dp(38))
             },-2,-2)
         },48)
         val shutter=badge("shutter","Take photograph"){
             if(lens?.ready==true){
+                capturedCrop=if(scouting)finder.proposal else null
+                captureMirror=front
                 if(tutorial){tutorial=false;overlay.removeAllViews();prefs.edit().putBoolean("tour2",true).apply()}
                 zoomAnimation?.cancel()
                 tip.text="Capturing…";lens?.shoot()
@@ -414,7 +426,9 @@ class Main:Activity(),SensorEventListener {
             }
         })
         v.setOnTouchListener{_,event->
-            if(!tutorial){pinch.onTouchEvent(event);gesture.onTouchEvent(event)}
+            if(!tutorial&&scouting){
+                if(event.actionMasked==MotionEvent.ACTION_UP)reset()
+            }else if(!tutorial){pinch.onTouchEvent(event);gesture.onTouchEvent(event)}
             true
         }
     }
@@ -424,6 +438,30 @@ class Main:Activity(),SensorEventListener {
             override fun run(){
                 if(lens!==l||!active||!l.ready)return
                 if(!guide||locked||tutorial){v.postDelayed(this,200);return}
+                if(scouting){
+                    val view=finder
+                    val ticket=director
+                    val input=v.getBitmap(360,480)
+                    if(input==null){v.postDelayed(this,200);return}
+                    tip.text="Scout   ·   Comparing compositions…"
+                    worker.execute{
+                        val small=Bitmap.createScaledBitmap(input,W,H,true)
+                        val p=IntArray(W*H);small.getPixels(p,0,W,0,0,W,H)
+                        small.recycle()
+                        val candidate=Scout.choose(p){c->score{it.rate(input,Spot(c.left+42,c.top+56),1f/.7f)}}
+                        input.recycle()
+                        runOnUiThread{
+                            if(lens===l&&active){
+                                if(scouting&&ticket===director&&!tutorial&&l.ready&&!locked){
+                                    locked=true;view.proposal=candidate;view.invalidate()
+                                    tip.text=if(candidate==null)"No clear crop   ·   Rescan or shoot full" else "Gold frame will be saved   ·   Tap to rescan"
+                                }
+                                v.postDelayed(this,180)
+                            }
+                        }
+                    }
+                    return
+                }
                 val frame=if(director.searching)v.getBitmap(360,480) else v.getBitmap(W,H)
                 if(frame==null){v.postDelayed(this,140);return}
                 val chosen=tap;tap=null
@@ -445,7 +483,10 @@ class Main:Activity(),SensorEventListener {
                     val detected=if(engine.searching&&chosen==null&&face==null) detect(frame) else emptyList()
                     if(small!==frame)small.recycle()
                     val result=engine.process(p,face,chosen,detected){spot->
-                        if(detected.size>1)score{it.rate(frame,spot,1.45f)}?:5f else 5f
+                        if(detected.size>1){
+                            val student=Scout.rate(p,(spot.x-42).coerceIn(0,36),(spot.y-56).coerceIn(0,48))
+                            (score{it.rate(frame,spot,1.45f)}?:5f)+student.coerceIn(-.25f,.25f)
+                        }else 5f
                     }
                     val z=if(result.ready&&result.light>=43&&limit>1.01f&&(result.point?.area?:1f)<.43f){
                         val full=score{it.rate(frame)}
@@ -516,12 +557,22 @@ class Main:Activity(),SensorEventListener {
             decoder.setTargetSize((a*scale).toInt().coerceAtLeast(1),(b*scale).toInt().coerceAtLeast(1))
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
         }
-        if(raw.width<=raw.height||angle%180==0)return raw
+        if(raw.width<=raw.height||angle%180==0)return cropPhoto(raw)
         val portrait=Bitmap.createBitmap(raw,0,0,raw.width,raw.height,Matrix().apply{postRotate(angle.toFloat())},true)
         if(raw!==portrait)raw.recycle()
-        return portrait
+        return cropPhoto(portrait)
+    }
+    private fun cropPhoto(full:Bitmap):Bitmap{
+        val crop=capturedCrop?:return full
+        val w=max(1,full.width*7/10);val h=max(1,full.height*7/10)
+        val x=full.width*(if(captureMirror)36-crop.left else crop.left)/W
+        val y=full.height*crop.top/H
+        val out=Bitmap.createBitmap(full,x,y,w,h)
+        if(out!==full)full.recycle()
+        return out
     }
     fun openPhoto(data:ByteArray,rotation:Int,fromGallery:Boolean=false){
+        if(fromGallery)capturedCrop=null
         imported=fromGallery;learned=false;originalSaved=false;savedGrade=null
         release();angle=rotation;page="decoding";busy=true;if(!imported)tip.text="Preparing the photo…"
         worker.execute{
@@ -682,9 +733,9 @@ class Main:Activity(),SensorEventListener {
         top.slot(toggle,46)
         top.slot(badge("options","Editor options"){options()},46)
         top.addView(button("Save",true){
-            val edited=imported||grade!=Grade()
-            val items=mutableListOf(if(edited)"Save edited copy" else "Save original","Save as…")
-            if(!imported&&edited)items.add("Save original")
+            val edited=imported||capturedCrop!=null||grade!=Grade()
+            val items=mutableListOf(if(capturedCrop!=null)"Save Scout crop" else if(edited)"Save edited copy" else "Save original","Save as…")
+            if(!imported&&edited)items.add(if(capturedCrop!=null)"Save full original" else "Save original")
             android.app.AlertDialog.Builder(this).setTitle("Export photo")
                 .setItems(items.toTypedArray()){_,i->when(i){
                     0->save(edited)

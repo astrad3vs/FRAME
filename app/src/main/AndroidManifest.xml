@@ -2,7 +2,7 @@
 <uses-permission android:name="android.permission.CAMERA"/>
 <uses-feature android:name="android.hardware.camera.any" android:required="true"/>
 <uses-feature android:name="android.hardware.camera" android:required="false"/>
-<application android:label="FRAME 0.5" android:icon="@drawable/mark" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+<application android:label="FRAME 0.6" android:icon="@drawable/mark" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
 <activity android:name="studio.frame.Main" android:screenOrientation="portrait" android:exported="true">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity></application>

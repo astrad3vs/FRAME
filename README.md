@@ -1,6 +1,25 @@
-# FRAME. 0.5 · Android preview
+# FRAME. 0.6 · Android preview
 
-An offline camera and photo editor for Android 10 and newer. The signed 0.5 preview updates 0.4 in place with its existing application ID and signing certificate. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
+An offline camera and photo editor for Android 10 and newer. The signed 0.6 preview updates 0.5 in place with its existing application ID and signing certificate. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
+
+## Scout · experimental camera mode in 0.6
+
+Select **Scout**, aim and hold still. Its gold rectangle marks the suggested crop and stays in place. Tap the preview or Rescan after moving the phone. Take the shot manually. Save the Scout crop or choose **Save full original**. Save twice to keep both. The crop keeps 70% of each axis, about 49% of the decoded pixels, without upscaling. Shooting before the rectangle appears keeps the full photo. A moving subject can leave the frame. Camera-specific preview and JPEG alignment need real device checks.
+
+FRAME's own 24 → 16 → 1 neural ranker uses brightness, contrast, saturation, fine edges, colour cast and clipping measured over four regions. The app evaluates a 5 × 5 grid, excluding likely central glare. NIMA reranks up to three finalists including the centre when eligible. Director also uses the small model when comparing recognised objects. Face and tap priorities remain intact.
+
+### Model and evaluation
+
+The neural weights were trained from scratch with Adam on within-image deviations from the average NIMA score. Training used 9,000 crops of 1,000 photos sampled from the training split of [fast.ai Imagenette2-160](https://github.com/fastai/imagenette). No user photos were used. The model is distilled from a pretrained teacher. This is a small, object-centric dataset with limited coverage of photographic styles.
+
+On 200 separate validation photos with nine candidates each, the small model alone agreed with NIMA on 57.875% of pairs and selected its favourite on 38 of 200 photos. Mean NIMA score was 3.411 for its choices, 3.355 for centre crops and 3.376 across all candidates. These numbers measure the student's agreement with the teacher. They do not evaluate the complete 25-position mode or human preferences.
+
+To reproduce, extract Imagenette2-160 and create an empty working directory outside the project. From the project root with ai-edge-litert, NumPy and Pillow installed, run
+
+    python training/score_crops.py /path/to/imagenette2-160 /path/to/work
+    OPENBLAS_NUM_THREADS=1 python training/fit_crops.py /path/to/work
+
+The second script regenerates CropWeights.kt. Compile checks/CropParity.kt with the same production Kotlin files in checks/run.sh and pass the work directory to CropParityKt. The largest absolute deviation from Python on 1,800 test crops was below 0.000001.
 
 ## New in 0.5
 
@@ -44,7 +63,7 @@ The app has no network permission. It uses Camera2, conventional sRGB processing
 
 ## Checks
 
-- Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The 115 JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries. A second test replays 24 synthetic pans with random noise and brightness variation across 792 frames.
+- Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The 119 JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries. A second test replays 24 synthetic pans with random noise and brightness variation across 792 frames.
 - Run `python checks/models.py path/to/FRAME.apk path/to/person.jpg` with ai-edge-litert, Pillow and NumPy. Use a clear photo containing a person. This loads both models directly from the APK and checks model outputs, repeated inference and variants of the image.
 - `checks/EditorSmoke.kt` is an Android instrumentation probe for a disposable emulator. Compile it separately with the app classes and SDK on the classpath. Use the package studio.frame.smoke and a test asset person.jpg. Sign both packages with the same test key. Run `adb shell am instrument -w studio.frame.smoke/studio.frame.smoke.EditorSmoke` after installing both and granting camera permission. The probe exercises the editor, writes screenshots under app-specific external files, and requests a copy in Pictures/FRAME. Verify that copy separately.
 - For a physical-device check, compare the same wardrobe with the reflected window visible and covered. Try a white object, a pan, tapping a textured handle and the front camera. Compare original and edited photos at full size. Simulator tests cannot establish real-world accuracy or camera performance.

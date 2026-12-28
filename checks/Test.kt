@@ -125,5 +125,12 @@ fun main(){
     val spotLight=paint(Grade(power=70))
     verify(spotLight[0]==palette[0]&&spotLight[80*W+60]!=palette[80*W+60],"Selective relighting")
     verify(Grade(stock=2).adjusted(6,5).stock==2,"Look retained under manual edit")
+    verify(Scout.choose(IntArray(W*H){0xffffff})==null,"Scout rejects entirely clipped frame")
+    val neutralScout=Scout.choose(plain)!!
+    verify(neutralScout.left==18&&neutralScout.top==24,"Scout centres tied candidates")
+    var calls=0
+    val chosen=Scout.choose(palette){calls++;if(it.left==18&&it.top==24)7f else 4f}
+    verify(calls==3&&chosen?.left==18&&chosen.top==24,"Finalist comparison includes centre")
+    verify(Scout.choose(tree)==Scout.choose(tree),"Repeatable neural inference")
     println("$passes checks passed")
 }

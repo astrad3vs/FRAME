@@ -81,6 +81,7 @@ class Badge(context:Context,val kind:String):View(context){
 
 class Finder(ctx:Context):View(ctx){
     var showGrid=true
+    var proposal:Crop?=null
     var guiding=true
     var locked=false
     var point:Spot?=null
@@ -97,6 +98,16 @@ class Finder(ctx:Context):View(ctx){
             c.drawLine(w*i/3,0f,w*i/3,h,p);c.drawLine(0f,h*i/3,w,h*i/3,p)
         }
         val cx=w/2;val cy=h/2
+        proposal?.let{crop->
+            val x=crop.left*w/W;val y=crop.top*h/H
+            val right=x+w*.7f;val bottom=y+h*.7f
+            p.style=Paint.Style.FILL;p.color=0x99000000.toInt()
+            c.drawRect(0f,0f,w,y,p);c.drawRect(0f,bottom,w,h,p)
+            c.drawRect(0f,y,x,bottom,p);c.drawRect(right,y,w,bottom,p)
+            p.style=Paint.Style.STROKE;p.strokeWidth=dp*1.7f;p.color=MINT
+            c.drawRect(x,y,right,bottom,p)
+            return
+        }
         // The brackets are anchored to the view. Only a small marker follows the subject.
         if(guiding){
             p.strokeCap=Paint.Cap.ROUND

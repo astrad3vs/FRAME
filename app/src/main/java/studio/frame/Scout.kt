@@ -1,0 +1,52 @@
+package studio.frame
+
+import kotlin.math.*
+
+/** Crop offsets in a 120 by 160 working frame. Each proposal retains 70% per axis. */
+data class Crop(val left:Int,val top:Int,val rating:Float)
+object Scout {
+    fun rate(p:IntArray,left:Int,top:Int):Float {
+        val a=FloatArray(24)
+        fun region(index:Int,x0:Int,y0:Int,w:Int,h:Int){
+            var sum=0;var square=0;var sat=0;var grad=0;var cast=0;var white=0
+            for(y in y0 until y0+h step 2)for(x in x0 until x0+w step 2){
+                val i=(top+y)*W+left+x;val c=p[i];val l=luma(c)
+                val r=red(c);val g=green(c);val b=blue(c)
+                sum+=l;square+=l*l;sat+=maxOf(r,g,b)-minOf(r,g,b)
+                grad+=abs(l-luma(p[i+1]))+abs(l-luma(p[i+W]))
+                cast+=r-b;if(l>239)white++
+            }
+            val n=w*h*.25f
+            a[index]=sum/n
+            a[index+1]=sqrt(max(0.0,square/n.toDouble()-(sum/n.toDouble()).pow(2))).toFloat()
+            a[index+2]=sat/n;a[index+3]=grad/n;a[index+4]=cast/n;a[index+5]=white/n
+        }
+        region(0,0,0,84,112);region(6,22,28,40,56);region(12,0,0,84,28);region(18,0,84,84,28)
+        val hidden=cropB.copyOf()
+        for(i in a.indices){
+            val z=((a[i]-cropMean[i])/cropStd[i]).coerceIn(-4f,4f)
+            for(j in hidden.indices)hidden[j]+=z*cropW[16*i+j]
+        }
+        var score=0f
+        for(j in hidden.indices)score+=tanh(hidden[j])*cropV[j]
+        return score
+    }
+
+    fun choose(p:IntArray,judge:((Crop)->Float?)?=null):Crop?{
+        val options=mutableListOf<Crop>()
+        for(top in 0..48 step 12)for(left in 0..36 step 9){
+            if(glare(p,left+42,top+56))continue
+            val score=rate(p,left,top)
+            options+=Crop(left,top,score)
+        }
+        if(options.isEmpty())return null
+        val centre=options.find{it.left==18&&it.top==24}
+        val short=options.sortedByDescending{it.rating}.take(3).toMutableList()
+        if(centre!=null&&centre !in short)short[2]=centre
+        if(judge!=null){
+            val scores=short.mapNotNull{judge(it)}
+            if(scores.size==short.size)return short[scores.indices.maxBy{scores[it]+if(short[it]==centre).03f else 0f}]
+        }
+        return if(centre!=null&&short.first().rating-centre.rating<.035f)centre else short.first()
+    }
+}
