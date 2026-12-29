@@ -88,3 +88,17 @@ class Dawn(ctx:Context):View(ctx){
         c.drawPaint(p);p.shader=null
     }
 }
+
+// An active instrument is marked by position as well as colour.
+fun Main.indicator(active:Boolean)=android.graphics.drawable.LayerDrawable(arrayOf(
+    pill(if(active)MINT else Color.TRANSPARENT)
+)).apply{setLayerGravity(0,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL);setLayerSize(0,dp(24),dp(3))}
+
+fun Main.pressMotion(v:View){
+    if(!android.animation.ValueAnimator.areAnimatorsEnabled())return
+    v.setOnTouchListener{view,event->
+        if(event.actionMasked==0)view.animate().scaleX(.955f).scaleY(.955f).setDuration(70).start()
+        if(event.actionMasked==1||event.actionMasked==3)view.animate().scaleX(1f).scaleY(1f).setDuration(115).start()
+        false
+    }
+}

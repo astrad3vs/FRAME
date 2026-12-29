@@ -5,9 +5,9 @@ import kotlin.math.*
 val groups=listOf("Light","Colour","Curve","Mixer","Grade","Detail")
 val bands=listOf("Red","Orange","Yellow","Green","Aqua","Blue","Purple","Pink")
 val labels=listOf("Exposure","Contrast","Highlights","Shadows","Whites","Blacks",
-    "Warmth","Tint","Vibrance","Saturation","Low","Mid","High",
-    "Shadow hue","Shadow tone","Light hue","Light tone","Balance",
-    "Sharpen","Texture","Vignette","Grain")+bands.flatMap{listOf("Hue","Saturation","Luminance")}+listOf("Midtone hue","Midtone tone","Shadow light","Midtone light","Highlight light","Blending")+listOf("Red","Green","Blue").flatMap{listOf("$it low","$it mid","$it high")}
+    "Warmth","Tint","Vibrance","Overall saturation","RGB low","RGB mid","RGB high",
+    "Shadow hue","Shadow intensity","Highlight hue","Highlight intensity","Balance",
+    "Sharpen","Texture","Vignette","Grain")+bands.flatMap{listOf("$it hue","$it saturation","$it luminance")}+listOf("Midtone hue","Midtone intensity","Shadow luminance","Midtone luminance","Highlight luminance","Blending")+listOf("Red","Green","Blue").flatMap{listOf("$it low","$it mid","$it high")}
 fun controls(group:Int,band:Int)=when(group){
     0->0..5;1->6..9;2->10..12;3->(22+band*3)..(24+band*3);4->13..17;else->18..21
 }
@@ -21,7 +21,7 @@ private val styles=listOf(emptyMap(),
     mapOf(1 to 25,2 to -23,5 to -11,6 to -10,8 to 21,13 to 202,14 to 27,15 to 44,16 to 16,37 to -19,38 to 25,19 to 22),
     mapOf(1 to 38,2 to -19,3 to 10,5 to -18,9 to -100,19 to 28,20 to 33,21 to 42))
 data class Grade(val v:List<Int> = List(labels.size){0},val stock:Int=0,val mix:Int=85,
-    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null,val framing:Framing=Framing(),val spots:List<Dab> = emptyList(),val woodland:Int=0,val masks:List<Mask> = emptyList()){
+    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null,val framing:Framing=Framing(),val spots:List<Dab> = emptyList(),val woodland:Int=0,val masks:List<Mask> = emptyList(),val curves:Channels = emptyList()){
     operator fun get(i:Int)=v.getOrElse(i){0}
     fun adjusted(i:Int,n:Int)=copy(v=v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
     fun resolved():Grade{
@@ -120,12 +120,41 @@ class Develop(settings:Grade,private val field:Woodland?=null){
     }
     // One strip with optional halo rows for the local detail kernel.
     private var layers=emptyArray<Coverage>()
+    private val local=g.masks.filter{it.enabled&&it.opacity>0&&it.edits.size==labels.size&&(it.curves.isNotEmpty()||it.edits.any{v->v!=0})}
+        .map{it to Develop(it.local())}
+    private var fields=emptyList<Coverage>()
     fun render(p:IntArray,w:Int,height:Int,yBase:Int,start:Int,rows:Int):IntArray{
+        if(local.isEmpty())return global(p,w,height,yBase,start,rows)
+        // Each adjustment reads the same global image, including neighbouring pixels
+        // for texture. Only the weighted difference is added inside the selection.
+        val pad=if(local.any{it.second.details})3 else 0
+        val top=min(pad,yBase);val tail=min(pad,height-yBase-rows)
+        val base=global(p,w,height,yBase-top,start-top,rows+top+tail)
+        val output=base.copyOfRange(top*w,(top+rows)*w)
+        if(yBase==0||fields.isEmpty())fields=local.map{Coverage(it.first,w.toFloat()/height)}
+        for((index,pair) in local.withIndex()){
+            val field=fields[index]
+            val amount=pair.first.opacity*.01f
+            var patch:IntArray?=null
+            for(k in output.indices){
+                val weight=field.at((k%w+.5f)/w,(yBase+k/w+.5f)/height)*amount
+                if(weight<=0)continue
+                if(patch==null)patch=pair.second.global(base,w,height,yBase,top,rows)
+                val a=base[top*w+k];val b=patch[k];val c=output[k]
+                val r=byte(red(c)+(red(b)-red(a))*weight)
+                val greenOut=byte(green(c)+(green(b)-green(a))*weight)
+                val blueOut=byte(blue(c)+(blue(b)-blue(a))*weight)
+                output[k]=-16777216 or (r shl 16) or (greenOut shl 8) or blueOut
+            }
+        }
+        return output
+    }
+    private fun global(p:IntArray,w:Int,height:Int,yBase:Int,start:Int,rows:Int):IntArray{
         val out=IntArray(w*rows)
         val warm=g[6]*.48f;val tint=g[7]*.32f
         val sat=g[9]*.01f;val vibrance=g[8]*.012f
         val vg=g[20]*.004f;val grain=g[21]*.19f
-        if(yBase==0&&g.masks.isNotEmpty())layers=g.masks.map{Coverage(it,w.toFloat()/height)}.toTypedArray()
+        if(yBase==0&&g.masks.isNotEmpty())layers=g.masks.filter{it.enabled&&it.edits.isEmpty()}.map{Coverage(it,w.toFloat()/height)}.toTypedArray()
         for(k in out.indices){
             val i=start*w+k;val c=p[i];val x=k%w;val y=yBase+k/w
             val lum=luma(c)
@@ -197,7 +226,7 @@ class Develop(settings:Grade,private val field:Woodland?=null){
                 r+=noise;a+=noise;b+=noise
             }
             for(layer in layers){
-                val alpha=layer.at((x+.5f)/w,(y+.5f)/height)
+                val alpha=layer.at((x+.5f)/w,(y+.5f)/height)*layer.m.opacity*.01f
                 if(alpha<=0f)continue
                 val grey=(3*r+6*a+b)*.1f
                 val localSat=layer.m.saturation*.01f*alpha
@@ -272,27 +301,44 @@ fun inspectPhoto(p:IntArray,w:Int,spot:Spot?):Inspection{
     return Inspection(map,notes.take(3))
 }
 
-// Bezier segments share tangents at each knot. Limit slopes at extrema.
+data class Knot(val x:Float,val y:Float)
+typealias Channels=List<List<Knot>>
+fun Channels.savePoints()=joinToString("/"){line->line.joinToString(","){"${it.x},${it.y}"}}
+fun readPoints(raw:String?):Channels{
+    if(raw.isNullOrEmpty())return emptyList()
+    return raw.split("/").map{line->
+        if(line.isBlank())emptyList() else line.split(",").chunked(2).map{Knot(it[0].toFloat(),it[1].toFloat())}
+    }
+}
+fun Grade.withCurve(channel:Int,points:List<Knot>):Grade{
+    val start=if(channel==0)10 else 52+(channel-1)*3
+    val list=List(4){if(it==channel)points else curves.getOrNull(it).orEmpty()}
+    return copy(v=v.mapIndexed{i,n->if(i in start..start+2)0 else n},curves=if(list.all{it.isEmpty()})emptyList() else list)
+}
+// Harmonic mean tangents keep the cubic within the end values of each segment.
 class ToneSpline(g:Grade,channel:Int){
     private val start=if(channel==0)10 else 52+3*(channel-1)
-    private val identity=(start..start+2).all{g[it]==0}
-    val y=FloatArray(5){i->i*.25f+if(i in 1..3)g[start+i-1]*.38f/255 else 0f}
-    private val slope=FloatArray(5){i->
-        if(i==0)y[1]-y[0] else if(i==4)y[4]-y[3] else {
-            val a=y[i]-y[i-1];val b=y[i+1]-y[i]
+    val points=g.curves.getOrNull(channel)?.takeIf{it.size>=2}?:List(5){i->
+        Knot(i*.25f,i*.25f+if(i in 1..3)g[start+i-1]*.38f/255 else 0f)
+    }
+    private val identity=points.all{it.x==it.y}
+    private fun slope(i:Int)=(points[i+1].y-points[i].y)/(points[i+1].x-points[i].x)
+    private val tangent=FloatArray(points.size){i->
+        if(i==0)slope(0) else if(i==points.lastIndex)slope(i-1) else {
+            val a=slope(i-1);val b=slope(i)
             if(a*b<=0)0f else 2*a*b/(a+b)
         }
     }
-    fun left(i:Int)=y[i]+slope[i]/3
-    fun right(i:Int)=y[i+1]-slope[i+1]/3
+    fun left(i:Int)=points[i].y+tangent[i]*(points[i+1].x-points[i].x)/3
+    fun right(i:Int)=points[i+1].y-tangent[i+1]*(points[i+1].x-points[i].x)/3
     fun at(x:Float):Float{
         if(identity)return x
-        val k=(x*4).toInt().coerceIn(0,3)
-        val t=x*4-k;val s=1-t
-        return s*s*s*y[k]+3*s*s*t*left(k)+3*s*t*t*right(k)+t*t*t*y[k+1]
+        var k=0
+        while(k<points.lastIndex-1&&x>points[k+1].x)k++
+        val t=((x-points[k].x)/(points[k+1].x-points[k].x)).coerceIn(0f,1f);val s=1-t
+        return (s*s*s*points[k].y+3*s*s*t*left(k)+3*s*t*t*right(k)+t*t*t*points[k+1].y).coerceIn(0f,1f)
     }
 }
-
 // Penalise new clipping and implausible changes in the NIMA shortlist.
 fun defectCost(p:IntArray):Float{
     var clipped=0;var black=0;var sum=0L;var squares=0L
@@ -313,20 +359,32 @@ data class Dab(val x:Float,val y:Float,val radius:Float)
 data class Mask(val kind:Int=0,val cx:Float=.5f,val cy:Float=.5f,
     val rx:Int=32,val ry:Int=18,val angle:Int=0,val feather:Int=65,
     val exposure:Int=40,val warmth:Int=0,val saturation:Int=0,val inverse:Boolean=false,
-    val strokes:List<Dab> = emptyList()){
+    val strokes:List<Dab> = emptyList(),val edits:List<Int> = emptyList(),
+    val selection:String="",val enabled:Boolean=true,val opacity:Int=100,
+    val curves:Channels = emptyList(),val name:String="",val projection:List<Float> = emptyList()){
+    fun local()=if(edits.size==labels.size)Grade(edits,curves=curves) else Grade()
+        .adjusted(0,exposure/2).adjusted(6,warmth).adjusted(9,saturation)
     fun encode()=listOf(kind,cx,cy,rx,ry,angle,feather,exposure,warmth,saturation,if(inverse)1 else 0)
-        .joinToString(",")+strokes.joinToString(""){",${it.x},${it.y},${it.radius}"}
+        .joinToString(",")+strokes.joinToString(""){",${it.x},${it.y},${it.radius}"}+"~"+edits.joinToString(",")+"~"+selection+"~"+(if(enabled)1 else 0)+"~"+opacity+
+        "~"+curves.savePoints()+"~"+name.map{it.code}.joinToString(",")+"~"+projection.joinToString(",")
     companion object{
         fun decode(text:String):Mask{
-            val v=text.split(",").map{it.toFloat()}
+            val parts=text.split("~")
+            val v=parts[0].split(",").map{it.toFloat()}
+            val values=parts.getOrNull(1).orEmpty().split(",").filter{it.isNotEmpty()}.map{it.toInt()}
             fun n(i:Int)=v[i].toInt()
             return Mask(n(0),v[1],v[2],n(3),n(4),n(5),n(6),n(7),n(8),n(9),n(10)==1,
-                v.drop(11).chunked(3).map{Dab(it[0],it[1],it[2])})
+                v.drop(11).chunked(3).map{Dab(it[0],it[1],it[2])},values,
+                parts.getOrNull(2).orEmpty(),parts.getOrNull(3)!="0",parts.getOrNull(4)?.toIntOrNull()?.coerceIn(0,100)?:100,
+                readPoints(parts.getOrNull(5)),parts.getOrNull(6).orEmpty().split(",").filter{it.isNotEmpty()}.map{it.toInt().toChar()}.joinToString(""),
+                parts.getOrNull(7).orEmpty().split(",").filter{it.isNotEmpty()}.map{it.toFloat()})
         }
     }
 }
 
-class Coverage(val m:Mask,private val aspect:Float,previous:Coverage?=null){
+class Coverage(val m:Mask,ratio:Float,previous:Coverage?=null){
+    private val project=m.projection.toFloatArray()
+    private val aspect=project.getOrNull(9)?:ratio
     private val cs=cos(m.angle*PI/180).toFloat()
     private val sn=sin(m.angle*PI/180).toFloat()
     val gain=2f.pow(m.exposure/100f)-1f
@@ -334,8 +392,22 @@ class Coverage(val m:Mask,private val aspect:Float,previous:Coverage?=null){
         val t=a.coerceIn(0f,1f)
         return t*t*(3-2*t)
     }
-    private val size=384
-    private val map:FloatArray?=if(m.kind!=2)null else FloatArray(size*size).also{grid->
+    private val size=if(m.kind==3)160 else 384
+    private val map:FloatArray?=if(m.kind<2)null else FloatArray(size*size).also{grid->
+        if(m.kind==3){
+            for(i in grid.indices){
+                val nibble=m.selection.getOrNull(i/4)?.digitToIntOrNull(16)?:0
+                if(nibble and (1 shl (i%4))!=0)grid[i]=1f
+            }
+            repeat(m.feather/10){
+                val src=grid.copyOf()
+                for(y in 1 until size-1)for(x in 1 until size-1){
+                    val i=y*size+x
+                    grid[i]=(src[i]*2+src[i-1]+src[i+1]+src[i-size]+src[i+size])/6
+                }
+            }
+            return@also
+        }
         val count=previous?.m?.strokes?.size?:0
         val append=previous?.map!=null&&previous.m.feather==m.feather&&previous.aspect==aspect&&
             m.strokes.size>=count&&m.strokes.subList(0,count)==previous.m.strokes
@@ -343,16 +415,25 @@ class Coverage(val m:Mask,private val aspect:Float,previous:Coverage?=null){
         for(index in (if(append)count else 0) until m.strokes.size){
             val d=m.strokes[index]
             val x=d.x*(size-1);val y=d.y*(size-1)
-            val r=d.radius*size;val h=r*aspect
+            val r=abs(d.radius)*size;val h=r*aspect
             for(j in max(0,(y-h).toInt())..min(size-1,(y+h).toInt())){
                 for(i in max(0,(x-r).toInt())..min(size-1,(x+r).toInt())){
                     val u=(x-i)/r;val v=(y-j)/h
-                    grid[j*size+i]=max(grid[j*size+i],smooth((1-sqrt(u*u+v*v))*100/max(1,m.feather)))
+                    val a=smooth((1-sqrt(u*u+v*v))*100/max(1,m.feather))
+                    val k=j*size+i
+                    grid[k]=if(d.radius<0)grid[k]*(1-a) else max(grid[k],a)
                 }
             }
         }
     }
-    fun at(x:Float,y:Float):Float{
+    fun at(u0:Float,v0:Float):Float{
+        var x=u0;var y=v0
+        if(project.size==10){
+            val z=project[6]*u0+project[7]*v0+project[8]
+            x=(project[0]*u0+project[1]*v0+project[2])/z
+            y=(project[3]*u0+project[4]*v0+project[5])/z
+            if(map!=null&&(x !in 0f..1f||y !in 0f..1f))return if(m.inverse)1f else 0f
+        }
         val alpha=if(map!=null){
             val u=x*(size-1);val v=y*(size-1)
             val i=u.toInt().coerceIn(0,size-2);val j=v.toInt().coerceIn(0,size-2)
@@ -368,4 +449,35 @@ class Coverage(val m:Mask,private val aspect:Float,previous:Coverage?=null){
         }
         return if(m.inverse)1-alpha else alpha
     }
+}
+
+// Connected colour selection on a bounded thumbnail. Persist the selection so
+// later changes to the underlying photo cannot shift the mask.
+fun objectRegion(rgb:IntArray,x:Float,y:Float,tolerance:Int):String{
+    val side=160
+    require(rgb.size==side*side)
+    val seed=(y*side).toInt().coerceIn(0,159)*side+(x*side).toInt().coerceIn(0,159)
+    val sample=rgb[seed]
+    val bits=IntArray(rgb.size/4)
+    val visited=BooleanArray(rgb.size)
+    val queue=IntArray(rgb.size)
+    var head=0;var tail=0
+    fun add(i:Int){
+        if(visited[i])return
+        visited[i]=true
+        val c=rgb[i]
+        val r=red(c)-red(sample);val g=green(c)-green(sample);val b=blue(c)-blue(sample)
+        if(r*r+g*g+b*b>3*tolerance*tolerance)return
+        bits[i/4]=bits[i/4] or (1 shl (i%4))
+        queue[tail++]=i
+    }
+    add(seed)
+    while(head<tail){
+        val i=queue[head++]
+        if(i%side>0)add(i-1)
+        if(i%side<side-1)add(i+1)
+        if(i>=side)add(i-side)
+        if(i<rgb.size-side)add(i+side)
+    }
+    return buildString{for(v in bits)append("0123456789abcdef"[v])}
 }

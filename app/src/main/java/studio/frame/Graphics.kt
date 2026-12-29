@@ -48,6 +48,11 @@ class Badge(context:Context,val kind:String):View(context){
                 c.drawPath(Path().apply{moveTo(-10f,7f);lineTo(-3f,0f);lineTo(1f,4f);lineTo(6f,-2f);lineTo(11f,3f)},p)
             }
             "back"->{c.drawLine(-6f,0f,3f,-9f,p);c.drawLine(-6f,0f,3f,9f,p)}
+            "history"->{
+                c.drawArc(-10f,-10f,10f,10f,200f,315f,false,p)
+                c.drawLine(-10f,-3f,-10f,-10f,p);c.drawLine(-10f,-3f,-4f,-3f,p)
+                c.drawLine(0f,-5f,0f,0f,p);c.drawLine(0f,0f,5f,3f,p)
+            }
             "undo","redo"->{
                 if(kind=="redo")c.scale(-1f,1f)
                 c.drawPath(Path().apply{moveTo(-10f,-4f);lineTo(2f,-4f);cubicTo(12f,-4f,12f,9f,2f,9f);lineTo(-3f,9f)},p)

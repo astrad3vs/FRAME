@@ -27,6 +27,28 @@ fun main(){
     verify(red(whole[5050])==128&&red(whole[0])==64,"Local exposure")
     verify((processor.render(sample16,100,100,0,0,50)+processor.render(sample16,100,100,50,50,50)).contentEquals(whole),"Export strip continuity")
 
+    val knots=listOf(Knot(0f,0f),Knot(.1f,.04f),Knot(.27f,.19f),Knot(.42f,.25f),Knot(.55f,.75f),Knot(.93f,.97f),Knot(1f,1f))
+    val customCurve=Grade().withCurve(0,knots)
+    val spline=ToneSpline(customCurve,0)
+    verify(knots.all{abs(spline.at(it.x)-it.y)<.00001f},"Variable curve follows all points")
+    verify(readPoints(customCurve.curves.savePoints())==customCurve.curves,"Curve storage")
+    verify(labels.distinct().size==labels.size,"Distinct instrument names")
+    val source17=IntArray(120*160){0xff303030.toInt()+it%77*0x010101}
+    val global17=Grade().adjusted(19,65).adjusted(6,8)
+    val part=Mask(edits=Grade().adjusted(18,37).adjusted(19,-77).v,curves=customCurve.curves)
+    val combined=global17.copy(masks=listOf(part))
+    val base17=Develop(global17).render(source17,120,160,0,0,160)
+    val full17=Develop(combined).render(source17,120,160,0,0,160)
+    verify(full17[0]==base17[0]&&full17[80*120+60]!=base17[80*120+60],"Local curve only changes selected area")
+    val dev17=Develop(combined)
+    verify((dev17.render(source17,120,160,0,0,80)+dev17.render(source17.copyOfRange(74*120,160*120),120,160,80,6,80)).contentEquals(full17),"Local detail strip continuity")
+    verify(Develop(global17.copy(masks=listOf(part.copy(enabled=false)))).render(source17,120,160,0,0,160).contentEquals(base17),"Hidden layer bypass")
+    val bright=IntArray(160*160){if(it%160 in 61..99||it%160<10)0xffffff else 0}
+    val pick=Mask(kind=3,selection=objectRegion(bright,.5f,.5f,30))
+    val region=Coverage(pick,1f)
+    verify(region.at(.5f,.5f)>.99f&&region.at(.03f,.5f)==0f,"Separate disconnected objects")
+    verify(Coverage(pen.copy(strokes=pen.strokes+Dab(.5f,.5f,-.08f)),1f).at(.5f,.5f)<.01f,"Erase brush")
+    verify(Mask.decode(part.copy(name="Moon|;~").encode())==part.copy(name="Moon|;~"),"Mask storage with separators")
     val d=Director()
     val plain=IntArray(W*H){0x888888}
     verify(d.process(plain).point==null,"Ignore blank wall")

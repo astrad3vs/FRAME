@@ -57,10 +57,10 @@ class Category(ctx:Context,val index:Int,val selected:Boolean):View(ctx){
     }
 }
 
-class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Unit):View(main){
+class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Unit,val current:()->Grade={main.grade},val commit:(Grade)->Unit={main.remember(it)}):View(main){
     private val d=resources.displayMetrics.density
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
-    private var prior=main.grade
+    private var prior=current()
     private var changed=false
     private var startX=0f
     private var startY=0f
@@ -69,24 +69,24 @@ class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Un
     private val reset=GestureDetector(context,object:GestureDetector.SimpleOnGestureListener(){
         override fun onDown(e:MotionEvent)=true
         override fun onDoubleTap(e:MotionEvent):Boolean{
-            prior=main.grade;onEdit(prior.adjusted(controlId,0),true);main.remember(prior);changed=false;invalidate();return true
+            prior=current();onEdit(prior.adjusted(controlId,0),true);commit(prior);changed=false;invalidate();return true
         }
     })
     init{contentDescription=labels[controlId];isFocusable=true}
     override fun onDraw(c:Canvas){
         super.onDraw(c)
-        val w=width.toFloat();val g=main.grade
+        val w=width.toFloat();val g=current()
         p.shader=null;p.style=Paint.Style.FILL;p.textSize=14f*d;p.color=WHITE;p.textAlign=Paint.Align.LEFT
-        c.drawText(labels[controlId],2*d,16*d,p);p.textAlign=Paint.Align.RIGHT;p.color=if(g[controlId]!=0)MINT else SOFT
-        c.drawText(g.value(controlId),w-2*d,16*d,p)
+        p.textAlign=Paint.Align.CENTER;p.textSize=17*d;p.color=if(g[controlId]!=0)MINT else SOFT
+        c.drawText(g.value(controlId),w/2,18*d,p)
         val y=height*.55f+6*d;val x0=15*d;val span=w-2*x0
         val floor=minimum(controlId);val size=maximum(controlId)-floor
         val home=x0+span*(-floor)/size;val x=x0+span*(g[controlId]-floor)/size
-        p.color=RAISED;c.drawRoundRect(0f,y-15*d,w,y+15*d,15*d,15*d,p)
-        p.color=0x33ffffff;p.strokeWidth=d
-        for(tick in 0..20){
-            val tx=x0+span*tick/20f
-            val dy=if(tick%5==0)5*d else 2*d
+        p.color=INK;c.drawRoundRect(0f,y-18*d,w,y+18*d,18*d,18*d,p)
+        p.color=0x66ffffff;p.strokeWidth=d
+        for(tick in 0..40){
+            val tx=x0+span*tick/40f
+            val dy=if(tick%5==0)9*d else 4*d
             c.drawLine(tx,y-dy,tx,y+dy,p)
         }
         val colors=when(controlId){
@@ -108,7 +108,7 @@ class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Un
         if(main.busy)return false
         if(e.actionMasked==MotionEvent.ACTION_DOWN){
             startX=e.x;startY=e.y;labelGesture=e.y<22*d
-            prior=main.grade;changed=false;horizontal=false
+            prior=current();changed=false;horizontal=false
         }
         if(labelGesture){reset.onTouchEvent(e);return true}
         when(e.actionMasked){
@@ -123,17 +123,17 @@ class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Un
         val v=((e.x-15*d)/(width-30*d)).coerceIn(0f,1f)
         val n=minimum(controlId)+(v*(maximum(controlId)-minimum(controlId))).roundToInt()
         val end=e.actionMasked==MotionEvent.ACTION_UP
-        onEdit(main.grade.adjusted(controlId,n),end);invalidate()
-        if(end){main.remember(prior);changed=false;parent.requestDisallowInterceptTouchEvent(false)}
+        onEdit(current().adjusted(controlId,n),end);invalidate()
+        if(end){commit(prior);changed=false;parent.requestDisallowInterceptTouchEvent(false)}
         return true
     }
 }
 
-class ToneCanvas(val main:Main,val wheel:Int,val onEdit:(Grade,Boolean)->Unit):View(main){
+class ToneCanvas(val main:Main,val wheel:Int,val onEdit:(Grade,Boolean)->Unit,val current:()->Grade={main.grade},val commit:(Grade)->Unit={main.remember(it)},val channel:Int=main.channel):View(main){
     private val d=resources.displayMetrics.density
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
-    private var before=main.grade
-    private var handle=11
+    private var before=current()
+    private var handle=-1
     private val hue=listOf(13,46,15).getOrElse(wheel){13}
     private val radius get()=minOf(height,width)*.44f
     init{contentDescription=if(wheel<0)"Tone curve" else "Hue and saturation wheel"}
@@ -146,7 +146,7 @@ class ToneCanvas(val main:Main,val wheel:Int,val onEdit:(Grade,Boolean)->Unit):V
             c.drawCircle(x,y,r,p)
             p.shader=RadialGradient(x,y,r,Color.WHITE,0x00ffffff,Shader.TileMode.CLAMP)
             c.drawCircle(x,y,r,p);p.shader=null
-            val theta=main.grade[hue]*Math.PI/180;val amp=r*main.grade[hue+1]/100
+            val theta=current()[hue]*Math.PI/180;val amp=r*current()[hue+1]/100
             val xx=x+cos(theta).toFloat()*amp;val yy=y+sin(theta).toFloat()*amp
             p.style=Paint.Style.STROKE;p.strokeWidth=2*d;p.color=INK;c.drawCircle(xx,yy,8*d,p)
             p.color=WHITE;c.drawCircle(xx,yy,6*d,p)
@@ -156,44 +156,100 @@ class ToneCanvas(val main:Main,val wheel:Int,val onEdit:(Grade,Boolean)->Unit):V
             p.color=0x26ffffff;p.strokeWidth=d
             for(i in 0..4){c.drawLine(a+u*i/4,a,a+u*i/4,h-a,p);c.drawLine(a,a+v*i/4,w-a,a+v*i/4,p)}
             p.color=0x66ffffff;c.drawLine(a,h-a,w-a,a,p)
-            val curve=ToneSpline(main.grade,main.channel)
+            val curve=ToneSpline(current(),channel)
+            val nodes=curve.points
             fun py(value:Float)=a+v*(1-value)
+            p.color=0x26ffffff
+            for(i in bins.indices)c.drawLine(a+u*i/96f,py(0f),a+u*i/96f,py(bins[i]),p)
             val path=Path().apply{
-                moveTo(a,h-a)
-                for(i in 0..3)cubicTo(a+u*(i+1/3f)/4,py(curve.left(i)),
-                    a+u*(i+2/3f)/4,py(curve.right(i)),a+u*(i+1)/4,py(curve.y[i+1]))
+                moveTo(a,py(nodes[0].y))
+                for(i in 0 until nodes.lastIndex){
+                    val start=a+u*nodes[i].x;val stop=a+u*nodes[i+1].x
+                    cubicTo((2*start+stop)/3,py(curve.left(i)),(start+2*stop)/3,py(curve.right(i)),stop,py(nodes[i+1].y))
+                }
             }
-            p.color=curveInk[main.channel];p.strokeWidth=2*d;p.style=Paint.Style.STROKE
+            p.color=curveInk[channel];p.strokeWidth=2*d;p.style=Paint.Style.STROKE
             c.drawPath(path,p)
             p.style=Paint.Style.FILL
-            for(i in 1..3){
-                p.color=curveInk[main.channel];c.drawCircle(a+u*i/4,py(curve.y[i]),6*d,p)
-                p.color=INK;c.drawCircle(a+u*i/4,py(curve.y[i]),3*d,p)
+            nodes.forEachIndexed{i,n->
+                if(i==handle){p.color=0x66ffcc74;c.drawCircle(a+u*n.x,py(n.y),12*d,p)}
+                p.color=if(i==handle)MINT else curveInk[channel];c.drawCircle(a+u*n.x,py(n.y),5*d,p)
             }
         }
     }
+    private val bins=FloatArray(96).also{b->
+        if(wheel<0)main.preview?.let{src->
+            val small=Bitmap.createScaledBitmap(src,96,96,true)
+            val rgb=IntArray(96*96);small.getPixels(rgb,0,96,0,0,96,96)
+            if(src!==small)small.recycle()
+            for(c in rgb)b[(when(channel){1->red(c);2->green(c);3->blue(c);else->luma(c)})*96/256]++
+            val peak=ln(1+b.max())
+            for(i in b.indices)b[i]=.88f*ln(1+b[i])/peak
+        }
+    }
+    var readout:(String)->Unit={}
+    fun removePoint(){
+        val g=current();val pts=ToneSpline(g,channel).points.toMutableList()
+        if(handle !in 1 until pts.lastIndex){main.toast("Select an interior point");return}
+        pts.removeAt(handle);handle=-1
+        onEdit(g.withCurve(channel,pts),true);commit(g);invalidate();readout("Tap to add a point")
+    }
+    private fun curveTouch(e:MotionEvent):Boolean{
+        val w=width-20*d;val h=height-20*d
+        if(w<=0||h<=0)return false
+        val x=((e.x-10*d)/w).coerceIn(0f,1f);val y=(1-(e.y-10*d)/h).coerceIn(0f,1f)
+        val g=current()
+        val pts=ToneSpline(g,channel).points.toMutableList()
+        val down=e.actionMasked==0
+        if(down){
+            before=g;parent.requestDisallowInterceptTouchEvent(true)
+            fun dist(k:Knot)=hypot((x-k.x)*w,(y-k.y)*h)
+            handle=pts.indices.minBy{dist(pts[it])}
+            if(dist(pts[handle])>20*d){
+                if(pts.size>=32||pts.any{abs(it.x-x)<1f/255}){
+                    handle=-1;main.toast("Choose a free input position");return true
+                }
+                handle=pts.indexOfFirst{it.x>x}
+                pts.add(handle,Knot(x,y))
+                onEdit(g.withCurve(channel,pts),false)
+            }
+        }
+        if(handle !in pts.indices)return true
+        if(e.actionMasked==3){onEdit(before,true);handle=-1;invalidate();return true}
+        if(e.actionMasked==2){
+            val u=if(handle==0||handle==pts.lastIndex)pts[handle].x else
+                x.coerceIn(pts[handle-1].x+.003f,pts[handle+1].x-.003f)
+            pts[handle]=Knot(u,y);onEdit(g.withCurve(channel,pts),false)
+        }
+        val k=pts[handle];readout("Input  ${(255*k.x).roundToInt()}     Output  ${(255*k.y).roundToInt()}")
+        if(e.actionMasked==1){
+            onEdit(current(),true);commit(before);parent.requestDisallowInterceptTouchEvent(false)
+        }
+        invalidate();return true
+    }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         if(main.busy)return false
+        if(wheel<0)return curveTouch(e)
         if(e.actionMasked==MotionEvent.ACTION_DOWN){
             if(wheel>=0&&hypot(e.x-width/2,e.y-height/2)>radius+10*d)return false
-            before=main.grade;parent.requestDisallowInterceptTouchEvent(true)
-            handle=(4*(e.x-10*d)/(width-20*d)).roundToInt().coerceIn(1,3)
+            before=current();parent.requestDisallowInterceptTouchEvent(true)
+
         }
         val dx=e.x-width/2;val dy=e.y-height/2
         val end=e.actionMasked==MotionEvent.ACTION_UP||e.actionMasked==MotionEvent.ACTION_CANCEL
         val g=when{
             e.actionMasked==MotionEvent.ACTION_CANCEL->before
-            wheel>=0->main.grade.adjusted(hue,(atan2(dy,dx)*180/PI+360).roundToInt()%360)
+            else->current().adjusted(hue,(atan2(dy,dx)*180/PI+360).roundToInt()%360)
                 .adjusted(hue+1,(100*hypot(dx,dy)/radius).roundToInt())
-            else->main.grade.adjusted(main.channelStart+handle-1,((1-(e.y-10*d)/(height-20*d)-handle/4f)*255/.38f).roundToInt())
         }
         onEdit(g,end);invalidate()
-        if(end){main.remember(before);parent.requestDisallowInterceptTouchEvent(false)}
+        if(end){commit(before);parent.requestDisallowInterceptTouchEvent(false)}
         return true
     }
 }
 
 class PhotoView(ctx:Context,val original:Bitmap):ImageView(ctx){
+    var pick:((Int)->Unit)?=null
     var developed:Bitmap=original
     var scrub:((Float,Float,Boolean)->Unit)?=null
     private var sx=0f;private var sy=0f;private var dragging=false;private var multi=false
@@ -212,6 +268,16 @@ class PhotoView(ctx:Context,val original:Bitmap):ImageView(ctx){
     }
     fun show(b:Bitmap){developed=b;if(!showing)setImageBitmap(b)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
+        pick?.let{accept->
+            if(e.actionMasked==1){
+                val inverse=Matrix();imageMatrix.invert(inverse)
+                val xy=floatArrayOf(e.x,e.y);inverse.mapPoints(xy)
+                pick=null
+                if(xy[0]>=0&&xy[1]>=0&&xy[0]<original.width&&xy[1]<original.height)
+                    accept(original.getPixel(xy[0].toInt(),xy[1].toInt()))
+            }
+            return true
+        }
         pinch.onTouchEvent(e)
         if(e.actionMasked==0){sx=e.rawX;sy=e.rawY;dragging=false;multi=false}
         if(e.pointerCount>1)multi=true
@@ -287,3 +353,33 @@ class Proof(ctx:Context,val photo:PhotoView,val focus:Boolean,val change:(Float,
 }
 
 val curveInk=intArrayOf(WHITE,0xffff7169.toInt(),0xff65dba4.toInt(),0xff76afff.toInt())
+
+fun Main.curvePanel(panel:LinearLayout,ch:Int,switch:(Int)->Unit,current:()->Grade,commit:(Grade)->Unit,edit:(Grade,Boolean)->Unit){
+    val graph=ToneCanvas(this,-1,edit,current,commit,ch)
+    val info=label("Tap to add a point",14,sand,true)
+    graph.readout={info.text=it;info.setTextColor(MINT)}
+    with(panel){
+        slot(graph,164)
+        slot(row().apply{
+            listOf("RGB","Red","Green","Blue").forEachIndexed{i,name->
+                slot(button(name){switch(i)}.apply{
+                    textSize=13f;setTextColor(curveInk[i]);if(i==ch)background=surface(RAISED,18)
+                },48)
+            }
+            slot(button("Reset"){
+                val old=current();edit(old.withCurve(ch,emptyList()),true);commit(old);switch(ch)
+            }.apply{textSize=13f},48)
+        },48)
+        slot(row().apply{
+            slot(info,48)
+            addView(button("Delete"){graph.removePoint()}.apply{textSize=14f;contentDescription="Delete point"},dp(76),dp(48))
+        },48)
+    }
+}
+
+fun nearestBand(pixel:Int):Int{
+    val hsv=FloatArray(3);Color.colorToHSV(pixel,hsv)
+    return listOf(0f,32f,61f,120f,180f,232f,275f,325f).withIndex().minBy{
+        val diff=abs(it.value-hsv[0]);min(diff,360-diff)
+    }.index
+}

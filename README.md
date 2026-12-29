@@ -2,12 +2,24 @@
 
 **[Download FRAME 0.14 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.14/FRAME-0.14.apk)** · Signed APK · Android 10+
 
+## Build 17 · Independent mask editing and multipoint curves
+
+Tap **Masks → + Mask**. Choose Radial, Linear, Brush or Object. In Object, tap the subject and adjust Tolerance for nearby connected colours. This offline selection uses a 160 × 160 sample. It can miss thin edges or include a similar background. Brush layers let you paint or erase. Shape controls change the region or opacity.
+
+Select a layer and choose Light, Colour, Curve, Mixer, Grade or Detail. Each layer starts neutral. Edits are calculated from the globally adjusted image and blended inside the selection. Overlapping layers add their changes and may clip. Use Hide to check the effect and More to rename, duplicate, reset or delete a layer. Undo works within the mask session. **Photo** and **Apply** commit the stack together. Cancel discards the session. Autosave covers committed edits. Cropping remaps selections and repair centres. Copy and presets exclude local layers.
+
+**Colour → Overall saturation** adjusts every hue in the current scope. **Mixer** controls a specific hue range. Tap Pick and sample the photo or choose a band manually. The setting names include the band, such as Orange saturation. Grade uses distinct shadow, midtone and highlight intensity controls.
+
+**Curve** supports up to 32 points on each of RGB, Red, Green and Blue. Tap open space to add a point. Drag to change input and output, or select a point and tap Delete. Endpoints keep their horizontal positions. The graph shows the original image histogram. Channel Reset leaves the other curves alone. Curves persist in drafts, copied adjustments and presets.
+
+The timer icon opens camera shortcuts. Export shows output dimensions, quality and destination. Legacy looks are available in Presets. Android hardware support varies. The app remains offline.
+
 ## Build 16 · Local masks, Scout and library
 
 - The camera offers a light toggle on supported devices and a wide zoom shortcut on Android 11+ cameras exposing zoom below 1×.
 - **Scout** lights the preview while it checks compositions. Drag the suggested frame, tap inside to zoom into it, then shoot. Tap again to return or use Rescan. The zoom previews the same digital crop used for saving. The shutter flash and diagonal reveal are screen effects.
 - **Masks** in the editor opens local adjustments. Use **+ Mask** to layer Radial, Linear or Brush selections. Move gradients with one finger, pinch and twist with two, or scroll the controls for precise sizing. Overlay shows the selection in red. Exposure, warmth and colour affect only the selection. Invert swaps the selected area. Apply commits the stack to edit history and the current draft. Cancel discards pending changes.
-- Masks are image-specific. Copying a look skips them. Applying a different crop clears them and Undo restores them. Each brush layer holds 3,000 interpolated samples. Brush size affects subsequent strokes.
+- Masks are image-specific. Copying a look skips them. Build 17 remaps them after a crop. Each brush layer holds 3,000 interpolated samples. Brush size affects subsequent strokes.
 - **Gallery** beside the shutter shows accessible exports from Pictures/FRAME. Tap a thumbnail, swipe, open the grid, mark a local favourite, share or edit. Import opens Android’s file picker.
 - The welcome screen has original sunrise artwork, device sign-in and guest access. This build uses the existing offline models. No online account is required.
 
@@ -27,22 +39,22 @@ Frame in a Frame stays still. Tap Fit once in Adjust guide to detect a doorway o
 ## Build 12 · Presets
 Choose Presets beside Film before capture or open Presets in the editor. Normal clears the grade. Honey, Blue hour, Soft matte and Ink are editable starting points. Camera thumbnails preview the grade and the live view shows film only. The full preset applies on capture.
 
-Use Save current edits to keep a named preset locally. Edit lets you rename it, replace its settings or delete it. Presets include film, curves, colour, detail and manual Relight. Crop and brush marks stay on the destination image. Automatic lighting maps are specific to each photo and excluded. Older My looks slots remain accessible in Studio.
+Use Save current edits to keep a named preset locally. Edit lets you rename it, replace its settings or delete it. Presets include film, curves, colour, detail and manual Relight. Crop and brush marks stay on the destination image. Automatic lighting maps are specific to each photo and excluded. Older My looks slots appear in Presets.
 
 ## Build 11 · Camera and studio
 Swipe between Photo, Director and Scout. Timer cycles through off, 3 and 10 seconds. Grid recalls the last guide. Level works independently. Tap to focus in Photo or Director and slide beside the focus point when exposure compensation is supported. Pro appears on compatible lenses. Setting ISO or shutter switches both to manual until restored.
 
 In Scout, the bright window is the saved crop. Tap 1.5×, 2× or 3× and drag inside it to recompose. Swipe outside the window to change modes. Tap Rescan to return to automatic framing. These are digital crops. Tap the active film again to change strength.
 
-Drag the editor handle down to hide controls or up to expand. Swipe vertically on the unzoomed image to select a setting and horizontally to adjust it in Light, Colour, Mixer or Detail. Curves and colour wheels retain their own controls. Long-press Undo for history or open the three-dot Studio sheet for history, copy/paste, framing and spot removal. Copy carries colour and film settings across photos. Spot removal blends neighbouring pixels for small blemishes. Changing the crop clears brush marks. Undo restores them.
+Drag the editor handle down to hide controls or up to expand. Swipe vertically on the unzoomed image to select a setting and horizontally to adjust it in Light, Colour, Mixer or Detail. Curves and colour wheels retain their own controls. Long-press Undo for history or open the three-dot Studio sheet for history, copy/paste, framing and spot removal. Copy carries colour and film settings across photos. Spot removal blends neighbouring pixels for small blemishes. Build 17 keeps brush marks through crop changes.
 
-Save lets you choose maximum, 2560 or 1440 px long edge and JPEG quality. These limits only downsize. Save full original bypasses processing.
+Export lets you choose maximum, 2560 or 1440 px long edge and JPEG quality. These limits only downsize. Save full original bypasses processing.
 
 Camera → More opens Settings. Autosave keeps one private draft including the photo and latest adjustments. Opening another photo replaces it. Resume or delete it in Settings. Undo history is session-only. Live camera behaviour and device-specific controls need physical device testing.
 
 ## Build 10 · Choose device sign-in or guest access on first launch. Android verifies your screen lock at each new launch if enabled. Returning from the background does not relock FRAME. This is local access only. Read the [privacy policy](PRIVACY.md) and [terms](TERMS.md).
 
-In Adjust → Curve, choose RGB, Red, Green or Blue. Drag the three tonal anchors or use the sliders. Reset affects only the selected channel. The graph and renderer use the same cubic Bézier interpolation. Auto compares the original with four candidates using NIMA and penalties for lost detail, low contrast and extreme exposure.
+In Adjust → Curve, choose RGB, Red, Green or Blue. Tap to add points and drag to position them. Reset affects only the selected channel. The graph and renderer use the same cubic Bézier interpolation. Auto compares the original with four candidates using NIMA and penalties for lost detail, low contrast and extreme exposure.
 
 Source preview · Build 9 · In the editor, tap Help for up to three observations about the original image. Close keeps your edits intact. Apply Auto replaces adjustments and keeps the film choice. Auto uses a soft region around detected subjects and graduated corrections for bright edges. These are estimates, not pixel segmentation. Saved looks omit image-specific light maps.
 
@@ -92,7 +104,7 @@ The second script regenerates CropWeights.kt. Compile checks/CropParity.kt with 
 1. Choose **Director**. The white brackets stay fixed. Pan slowly to bring the small gold dot to the centre. A chevron points towards distant suggestions. If the dot disappears, tap the subject or tap the zoom value to start over. The shutter always stays under your control.
 2. Tap **Auto zoom** to disable automatic cropping. A pinch takes over zoom, **Photo** turns off recommendations and the FRAME mark replays the tutorial.
 3. Capture a photo or use the gallery icon. Tap **Auto** to start with a suggested grade. You can also start directly in the Light panel. Hold the preview to compare with the original, pinch for detail or tap the histogram icon to inspect the RGB distribution.
-4. Tap a tool, then scroll within each panel. Drag a slider, wheel or curve point. Double-tap a slider label to reset it. The arrows undo and redo changes. The three-dot menu has **My looks**, reset and learning controls.
+4. Tap a tool, then scroll within each panel. Drag a slider, wheel or curve point. Double-tap the slider value to reset it. The arrows undo and redo changes. The three-dot menu has history, reset and learning controls.
 5. **Save** writes to Pictures/FRAME. For an edited capture choose the original JPEG or an edited copy. To keep both, save twice. An imported image is always exported as a new JPEG. Wait for confirmation before leaving the editor.
 
 | Panel | Adjustments |

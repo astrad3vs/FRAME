@@ -37,7 +37,7 @@ public class Screens {
             m.setGroup(i);m.review();settle();
             View root=m.getWindow().getDecorView();
             var list=tree(root);
-            if(list.stream().filter(v->v instanceof StripSlider).count()<1)throw new AssertionError();
+            if(i!=2&&list.stream().filter(v->v instanceof StripSlider).count()<1)throw new AssertionError();
             if(list.stream().filter(v->v instanceof PhotoView).findFirst().get().getHeight()<280)throw new AssertionError();
             Bitmap b=Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
             root.draw(new Canvas(b));

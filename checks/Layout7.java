@@ -102,8 +102,21 @@ public class Layout7 {
             for(int i=0;i<3;i++)area.dispatchTouchEvent(MotionEvent.obtain(0,i*10,new int[]{0,2,1}[i],area.getWidth()/2+i*32,area.getHeight()/2+i*12,0));
             settle();
         }
-        tap(root,"Invert");settle();tap(root,"Apply");settle();
+        tap(root,"Invert");settle();
+        tap(root,"Light");settle();
+        View localSlider=tree(root).stream().filter(v->v instanceof StripSlider).findFirst().get();
+        for(int a:new int[]{0,1})localSlider.dispatchTouchEvent(MotionEvent.obtain(0,5,a,localSlider.getWidth()*.72f,localSlider.getHeight()*.6f,0));
+        settle();shot(root,"MaskLight17");
+        if(m.getGrade().get(0)!=0)throw new AssertionError("global exposure leak");
+        tap(root,"Curve");settle();
+        View graph=tree(root).stream().filter(v->v instanceof ToneCanvas).findFirst().get();
+        for(int a:new int[]{0,2,1})graph.dispatchTouchEvent(MotionEvent.obtain(0,5,a,graph.getWidth()*.38f,graph.getHeight()*.7f,0));
+        settle();shot(root,"MaskCurve17");
+        tap(root,"Apply");settle();
         Grade masked=m.getGrade();
+        if(masked.getMasks().get(3).getEdits().get(0)<=0||masked.getMasks().get(0).getEdits().get(0)!=0||masked.getMasks().get(3).getCurves().get(0).size()!=6)throw new AssertionError("layer isolation");
+        Grade moved=WorkspaceKt.reframed(masked,m.getPreview(),new Framing(.8f,3f,.05f,0f,1.1f,.5f,.5f));
+        if(moved.getMasks().size()!=4||moved.getMasks().get(0).getProjection().size()!=10)throw new AssertionError("remap");
         if(masked.getMasks().size()!=4||masked.getMasks().get(3).getStrokes().isEmpty())throw new AssertionError("layers");
         if(!masked.equals(WorkspaceKt.readEdit(WorkspaceKt.serializeEdit(masked))))throw new AssertionError("mask restore");
         tap(root,"Undo");settle();
@@ -178,7 +191,7 @@ public class Layout7 {
         tap(dialog(),"Starting point");settle();
         tap(root,"Masks");settle();tap(root,"+ Mask");settle();tap(dialog(),"Radial");settle();tap(root,"Apply");settle();
         old=m.getGrade();
-        tap(root,"Save");settle();shot(dialog(),"Export11");tap(dialog(),"Done");settle();
+        tap(root,"Export");settle();shot(dialog(),"Export11");tap(dialog(),"Done");settle();
         Bitmap dust=Bitmap.createBitmap(120,120,Bitmap.Config.ARGB_8888);
         dust.eraseColor(Color.WHITE);dust.setPixel(60,60,Color.BLACK);
         WorkspaceKt.heal(dust,List.of(new Dab(.5f,.5f,.04f)));
