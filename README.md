@@ -1,6 +1,6 @@
 # FRAME v0.13 · Android preview
 
-**[Download previous FRAME 0.12 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.12/FRAME-0.12.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.13 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.13/FRAME-0.13.apk)** · Signed APK · Android 10+
 
 ## Build 15 · Woodland Auto
 For shaded foliage framing a brighter path, Auto can now use a small on-device colour regression model. It uses a 12 × 16 brightness map, a soft foreground gradient and foliage colour to blend tone curves. Tap Woodland in Adjust to change strength or return to natural Auto. Also available manually from Presets.
