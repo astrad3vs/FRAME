@@ -1,6 +1,6 @@
 # FRAME v0.8 · Android preview
 
-**[Download previous Android build (0.7)](https://github.com/astrad3vs/FRAME/raw/refs/heads/main/FRAME-0.7.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.8 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.8/FRAME-0.8.apk)** · Signed APK · Android 10+
 
 Build 10 · Choose device sign-in or guest access on first launch. Android verifies your screen lock at each new launch if enabled. Returning from the background does not relock FRAME. This is local access only. Read the [privacy policy](PRIVACY.md) and [terms](TERMS.md).
 
