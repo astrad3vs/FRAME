@@ -1,6 +1,11 @@
-# FRAME v0.12 · Android preview
+# FRAME v0.13 · Android preview
 
-**[Download FRAME 0.12 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.12/FRAME-0.12.apk)** · Signed APK · Android 10+
+**[Download previous FRAME 0.12 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.12/FRAME-0.12.apk)** · Signed APK · Android 10+
+
+## Build 15 · Woodland Auto
+For shaded foliage framing a brighter path, Auto can now use a small on-device colour regression model. It uses a 12 × 16 brightness map, a soft foreground gradient and foliage colour to blend tone curves. Tap Woodland in Adjust to change strength or return to natural Auto. Also available manually from Presets.
+
+This is a stylised grade fitted to one reference scene. It may hide detail in deep shade. Selection uses scene statistics and skips detected people and large detected subjects. Other scenes use the existing Auto path. See training/woodland.py for the fit and checks/WoodTest.java for the rendering check. No training frames are included.
 
 ## Build 14 · Interface refresh
 The welcome screen, viewfinder, editor, presets, crop tools, export and settings share a warmer charcoal palette and gold controls. In Adjust, drag the grip at the bottom of the photo to expand or hide the tools. Tap the question mark for optional feedback. See [DESIGN.md](DESIGN.md) for the visual system.

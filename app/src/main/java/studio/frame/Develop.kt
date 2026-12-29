@@ -21,7 +21,7 @@ private val styles=listOf(emptyMap(),
     mapOf(1 to 25,2 to -23,5 to -11,6 to -10,8 to 21,13 to 202,14 to 27,15 to 44,16 to 16,37 to -19,38 to 25,19 to 22),
     mapOf(1 to 38,2 to -19,3 to 10,5 to -18,9 to -100,19 to 28,20 to 33,21 to 42))
 data class Grade(val v:List<Int> = List(labels.size){0},val stock:Int=0,val mix:Int=85,
-    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null,val framing:Framing=Framing(),val spots:List<Dab> = emptyList()){
+    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null,val framing:Framing=Framing(),val spots:List<Dab> = emptyList(),val woodland:Int=0){
     operator fun get(i:Int)=v.getOrElse(i){0}
     fun adjusted(i:Int,n:Int)=copy(v=v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
     fun resolved():Grade{
@@ -89,7 +89,7 @@ fun analyse(p:IntArray,w:Int,subject:Spot?=null):Analysis{
 
 private fun byte(v:Float)=(v+.5f).toInt().coerceIn(0,255)
 // Build tone and channel lookup tables once per edit, never per pixel.
-class Develop(settings:Grade){
+class Develop(settings:Grade,private val field:Woodland?=null){
     private val g=settings.resolved()
     private val channels=Array(3){k->
         val spline=ToneSpline(g,k+1)
@@ -138,6 +138,14 @@ class Develop(settings:Grade){
                 }
             }
             var r=channels[0][red(c)]+warm+tint*.5f;var b=channels[2][blue(c)]-warm+tint*.5f;var a=channels[1][green(c)]-tint
+            if(g.woodland>0&&field!=null){
+                val band=field.band((x+.5f)/w,(y+.5f)/height)
+                val leaf=((green(c)-blue(c))/45f).coerceIn(0f,1f)
+                val mix=g.woodland*.01f
+                r+=(field.predict(lum,0,leaf,band)-red(c))*mix
+                a+=(field.predict(lum,1,leaf,band)-green(c))*mix
+                b+=(field.predict(lum,2,leaf,band)-blue(c))*mix
+            }
             val hi=maxOf(r,a,b);val lo=minOf(r,a,b);val d=hi-lo
             var boost=sat+vibrance*(1-min(d/170f,1f))
             if(mixer&&d>1){

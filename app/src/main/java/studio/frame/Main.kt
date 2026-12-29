@@ -83,6 +83,7 @@ class Main:Activity(),SensorEventListener {
     private var scene=listOf<Int>()
     private var learned=false
     private var neutralAuto=Grade()
+    private var naturalAuto=Grade()
     private val learning get()=prefs.getBoolean("learning",false)
     private fun taste()=Taste(prefs.getString("taste","").orEmpty())
     private fun refreshAuto(){
@@ -800,7 +801,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 val sample=Bitmap.createScaledBitmap(image,144,192,true)
                 val p=IntArray(144*192)
                 sample.getPixels(p,0,144,0,0,144,192)
-                val obj=detect(image).maxByOrNull{it.score+minOf(.2f,it.area)}
+                val objects=detect(image)
+                val obj=objects.maxByOrNull{it.score+minOf(.2f,it.area)}
                 val stats=analyse(p,144,obj)
                 scene=describe(p,obj?.name=="person")
                 val rgb=IntArray(224*224)
@@ -816,8 +818,10 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     score{it.rate(pixels)}?.let{it+(initialCost-defectCost(pixels))*1.8f}
                 }
                 val ranked=scores.size==candidates.size
-                neutralAuto=if(ranked)chooseGrade(candidates,scores) else baseGrade
-                Triple(image,if(neutralAuto==Grade())"Original tones retained" else if(report.map!=null)"Local light and colour applied" else stats.summary,report.notes)
+                naturalAuto=if(ranked)chooseGrade(candidates,scores) else baseGrade
+                val strength=woodlandAmount(p,144,objects.any{it.face||it.name=="person"||it.area>.12f})
+                neutralAuto=if(strength>0)Grade(woodland=strength) else naturalAuto
+                Triple(image,if(strength>0)"Woodland · Cool shade and warm light" else if(neutralAuto==Grade())"Original tones retained" else if(report.map!=null)"Local light and colour applied" else stats.summary,report.notes)
             }.getOrNull()
             runOnUiThread{
                 if(!isDestroyed){
@@ -844,7 +848,14 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     private fun applyGrade(img:Bitmap,g:Grade):Bitmap{
         val w=img.width;val h=img.height
         val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
-        val develop=Develop(g)
+        val field=if(g.woodland>0){
+            val scaled=Bitmap.createScaledBitmap(img,144,192,true)
+            val sample=IntArray(144*192)
+            scaled.getPixels(sample,0,144,0,0,144,192)
+            if(scaled!==img)scaled.recycle()
+            Woodland(sample,144)
+        }else null
+        val develop=Develop(g,field)
         val input=IntArray(w*102)
         for(y in 0 until h step 96){
             val top=maxOf(0,y-3);val rows=minOf(h-y,96)
@@ -888,6 +899,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             "Honey" to style(0 to 5,2 to -30,3 to 18,6 to 16,7 to 4,8 to 10,15 to 40,16 to 13),
             "Blue hour" to style(1 to 16,2 to -24,6 to -9,13 to 218,14 to 20,15 to 34,16 to 12,38 to 18),
             "Soft matte" to style(1 to -12,3 to 18,9 to -12,10 to 15,12 to -9,19 to -10,21 to 12),
+            "Woodland" to Grade(woodland=96),
             "Ink" to style(1 to 27,2 to -18,5 to -14,9 to -100,19 to 23,21 to 20))
         for(key in prefs.all.keys.filter{it.startsWith("preset/")}.sorted()){
             val name=key.removePrefix("preset/")
@@ -1244,7 +1256,21 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             special(mode,r,pane,image,hist,base,auto={val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots);remember(old);editMode=1;review()})
             return
         }
-        if(editMode==1)r.slot(status,32)
+        if(grade.woodland>0){
+            r.slot(button("Woodland   ${grade.woodland}%   ·   Adjust"){
+                val old=grade
+                sheet("Woodland"){d->
+                    slot(dial("Strength",old.woodland,0,100,{"$it%"}){n->
+                        grade=old.copy(woodland=n);render(image,base,hist,32)
+                    },78)
+                    slot(button("Use natural Auto"){
+                        grade=naturalAuto.copy(framing=old.framing,spots=old.spots,stock=old.stock,mix=old.mix)
+                        d.dismiss()
+                    },50)
+                    d.setOnDismissListener{remember(old);editMode=2;review()}
+                }
+            }.apply{textSize=14f;setTextColor(MINT)},48)
+        }else if(editMode==1)r.slot(status,32)
         val autoButton=button(if(learning)"✦  My Auto" else "✦  Auto"){
             val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots);remember(old);editMode=1;review()
         }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(CHOSEN)}

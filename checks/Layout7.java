@@ -133,6 +133,11 @@ public class Layout7 {
         tap(root,"Apply");settle();
         if(m.getGrade().getSpots().isEmpty())throw new AssertionError("brush");
         tap(root,"Presets");settle();shot(dialog(),"Presets14");tap(dialog(),"Honey");settle();
+        tap(root,"Presets");settle();tap(dialog(),"Woodland");settle();
+        if(m.getGrade().getWoodland()!=96)throw new AssertionError("woodland");
+        tap(root,"Woodland   96%   ·   Adjust");settle();tap(dialog(),"Use natural Auto");settle();
+        if(m.getGrade().getWoodland()!=0)throw new AssertionError("natural");
+        tap(root,"Presets");settle();tap(dialog(),"Honey");settle();
         var honey=m.getGrade();
         if(honey.get(6)!=16)throw new AssertionError("warmth");
         tap(root,"Presets");settle();tap(dialog(),"+   Save current edits");settle();

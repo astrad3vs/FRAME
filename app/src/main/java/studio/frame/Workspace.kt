@@ -179,6 +179,7 @@ fun Main.geometry(base:Bitmap,brush:Boolean){
 fun Grade.describeChange(old:Grade):String=when{
     framing!=old.framing->"Crop & perspective"
     spots!=old.spots->"Spot removal"
+    woodland!=old.woodland->"Woodland  $woodland%"
     stock!=old.stock||mix!=old.mix->stocks[stock]
     power!=old.power||radius!=old.radius||x!=old.x||y!=old.y->"Relight"
     else->v.indices.filter{this[it]!=old[it]}.singleOrNull()?.let{labels[it]+"  "+value(it)}?:"Tone & colour"
@@ -189,7 +190,7 @@ fun Grade.serializeEdit():String{
     val a=lighting
     return listOf(packed(),listOf(f.aspect,f.rotation,f.vertical,f.horizontal,f.zoom,f.x,f.y).joinToString(","),
         spots.joinToString(","){"${it.x},${it.y},${it.radius}"},
-        if(a==null)"" else listOf(a.cx,a.cy,a.radius,a.lift,a.background,a.top,a.bottom,a.focusTone).joinToString(",")).joinToString("|")
+        if(a==null)"" else listOf(a.cx,a.cy,a.radius,a.lift,a.background,a.top,a.bottom,a.focusTone).joinToString(","),woodland.toString()).joinToString("|")
 }
 fun readEdit(text:String):Grade{
     val parts=text.split("|")
@@ -198,7 +199,7 @@ fun readEdit(text:String):Grade{
     val f=numbers(1);val l=numbers(3)
     return Grade(a.take(61),a[61],a[62],a[63],a[64],a[65],a[66],
         if(l.isEmpty())null else LightMap(l[0],l[1],l[2],l[3],l[4],l[5],l[6],l[7]),
-        Framing(f[0],f[1],f[2],f[3],f[4],f[5],f[6]),numbers(2).chunked(3).map{Dab(it[0],it[1],it[2])})
+        Framing(f[0],f[1],f[2],f[3],f[4],f[5],f[6]),numbers(2).chunked(3).map{Dab(it[0],it[1],it[2])},parts.getOrNull(4)?.toIntOrNull()?.coerceIn(0,100)?:0)
 }
 
 fun Main.pro(l:Lens,changed:()->Unit){
