@@ -53,6 +53,12 @@ public class Layout7 {
             tap(sheet,"Done");settle();
         }
         m.setPreview(BitmapFactory.decodeFile("test.jpg"));
+        m.setMode(0);m.review();settle();
+        tap(root,"Help");settle();
+        var help=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        if(!help.isShowing())throw new AssertionError("Help");
+        tap(help.getWindow().getDecorView(),"Apply Auto");settle();
+        if(help.isShowing())throw new AssertionError("Apply Auto");
         m.setGrade(new Grade().adjusted(0,20).adjusted(1,35));
         m.getPrefs().edit().putBoolean("hist",true).apply();
         m.setMode(3);m.review();settle();Thread.sleep(400);settle();

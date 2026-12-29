@@ -46,6 +46,7 @@ class Main:Activity(),SensorEventListener {
     var grade=Grade()
     var autoValues=Grade()
     var autoSummary=""
+    private var helpNotes=emptyList<String>()
     private var latest:Bitmap?=null
     private var latestGrade:Grade?=null
     var group=0
@@ -622,17 +623,19 @@ class Main:Activity(),SensorEventListener {
                 val sample224=Bitmap.createScaledBitmap(image,224,224,true)
                 sample224.getPixels(rgb,0,224,0,0,224,224)
                 if(sample224!==image)sample224.recycle()
-                val candidates=alternatives(stats.grade)
+                val report=inspectPhoto(p,144,obj)
+                val baseGrade=stats.grade.copy(lighting=report.map)
+                val candidates=alternatives(baseGrade)
                 val scores=candidates.mapNotNull{g->score{it.rate(Develop(g).render(rgb,224,224,0,0,224))}}
                 val ranked=scores.size==candidates.size
-                neutralAuto=if(ranked)chooseGrade(candidates,scores) else stats.grade
-                image to Analysis(neutralAuto,if(ranked)"NIMA  ·  "+stats.summary else "Basic  ·  "+stats.summary)
+                neutralAuto=if(ranked)chooseGrade(candidates,scores) else baseGrade
+                Triple(image,if(report.map!=null)"Local light and colour applied" else stats.summary,report.notes)
             }.getOrNull()
             runOnUiThread{
                 if(!isDestroyed){
                     busy=false
                     if(out!=null){
-                        original=data;preview=out.first;refreshAuto();autoSummary=out.second.summary;undo.clear();redo.clear();group=0;band=0
+                        original=data;preview=out.first;refreshAuto();autoSummary=out.second;helpNotes=out.third;undo.clear();redo.clear();group=0;band=0
                         grade=capturedLook;mode=0;wheel=1;editMode=0;review()
                     }else{toast("Couldn’t open this photo.");if(active)live() else page="live"}
                 }
@@ -806,6 +809,22 @@ class Main:Activity(),SensorEventListener {
                 if(selectedTab){background=pill(0xff373028.toInt());typeface=Typeface.DEFAULT_BOLD}
             },37)
         }
+        navigation.slot(button("Help"){
+            if(!busy){
+                val notes=helpNotes.joinToString("\n\n").ifEmpty{
+                    "No obvious exposure, contrast or white balance issues found. Check focus up close before saving."
+                }
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Original photo")
+                    .setMessage(notes)
+                    .setNegativeButton("Close",null)
+                    .setPositiveButton("Apply Auto"){_,_->
+                        val old=grade
+                        grade=autoValues.copy(stock=old.stock,mix=old.mix)
+                        remember(old);editMode=1;mode=0;review()
+                    }.show()
+            }
+        }.apply{textSize=14f;setTextColor(MINT)},37)
         navigation.background=pill(0xff191b1e.toInt())
         navigation.setPadding(dp(4),0,dp(4),0)
         r.slot(navigation,46)

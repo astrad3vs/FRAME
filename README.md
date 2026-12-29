@@ -1,6 +1,8 @@
-# FRAME v0.7 · Android preview
+# FRAME v0.7.2 · Android preview
 
-**[Download FRAME 0.7 for Android](https://github.com/astrad3vs/FRAME/raw/refs/heads/main/FRAME-0.7.apk)** · Signed APK · Android 10+
+**[Download previous Android build (0.7)](https://github.com/astrad3vs/FRAME/raw/refs/heads/main/FRAME-0.7.apk)** · Signed APK · Android 10+
+
+Source preview · Build 9 · In the editor, tap Help for up to three observations about the original image. Close keeps your edits intact. Apply Auto replaces adjustments and keeps the film choice. Auto uses a soft region around detected subjects and graduated corrections for bright edges. These are estimates, not pixel segmentation. Saved looks omit image-specific light maps.
 
 Build 8 appears as FRAME on Android. Golden Ratio Grid uses 38.2% and 61.8% divisions. Golden Spiral is a separate curved guide. Frame in a Frame follows strong horizontal and vertical edges around openings and falls back to a centred guide.
 

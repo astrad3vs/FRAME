@@ -21,7 +21,7 @@ private val styles=listOf(emptyMap(),
     mapOf(1 to 25,2 to -23,5 to -11,6 to -10,8 to 21,13 to 202,14 to 27,15 to 44,16 to 16,37 to -19,38 to 25,19 to 22),
     mapOf(1 to 38,2 to -19,3 to 10,5 to -18,9 to -100,19 to 28,20 to 33,21 to 42))
 data class Grade(val v:List<Int> = List(labels.size){0},val stock:Int=0,val mix:Int=85,
-    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0){
+    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null){
     operator fun get(i:Int)=v[i]
     fun adjusted(i:Int,n:Int)=copy(v=v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
     fun resolved():Grade{
@@ -124,6 +124,7 @@ class Develop(settings:Grade){
             val i=start*w+k;val c=p[i];val x=k%w;val y=yBase+k/w
             val lum=luma(c)
             var delta=tone[lum]-lum
+            g.lighting?.let{delta+=it.offset((x+.5f)/w,(y+.5f)/height,lum)}
             if(details&&x>0&&x<w-1&&y>0&&y<height-1){
                 val edge=lum-(luma(p[i-1])+luma(p[i+1])+luma(p[i-w])+luma(p[i+w]))*.25f
                 delta+=edge.coerceIn(-24f,24f)*g[18]*.018f
@@ -185,4 +186,63 @@ class Develop(settings:Grade){
         }
         return out
     }
+}
+
+// Signed amounts are in display luminance units. Geometry stays independent of export size.
+data class LightMap(val cx:Float,val cy:Float,val radius:Float,val lift:Float,
+                    val background:Float,val top:Float,val bottom:Float){
+    fun offset(x:Float,y:Float,lum:Int):Float{
+        val dx=(x-cx)/radius
+        val dy=(y-cy)/radius
+        val mask=(1-dx*dx-dy*dy).coerceAtLeast(0f)
+        val subject=mask*mask
+        val edge=top*(1-2*y).coerceAtLeast(0f)+bottom*(2*y-1).coerceAtLeast(0f)
+        val highlight=((lum-105)/120f).coerceIn(0f,1f)
+        return lift*subject*(1-highlight)+(1-subject)*(background+edge)*highlight
+    }
+}
+
+data class Inspection(val map:LightMap?,val notes:List<String>)
+fun inspectPhoto(p:IntArray,w:Int,spot:Spot?):Inspection{
+    val h=p.size/w
+    val cx=(spot?.x?:W/2).toFloat()/W
+    val cy=(spot?.y?:H/2).toFloat()/H
+    val radius=(sqrt(spot?.area?:.1f)*.75f).coerceIn(.17f,.55f)
+    var focus=0L;var total=0L;var n=0
+    var clipped=0;var blacks=0;var highY=0L
+    var top=0L;var bottom=0L;var mid=0L;var outer=0
+    var neutral=0;var cast=0L
+    val band=max(1,h/4)
+    val hist=IntArray(256)
+    for(i in p.indices){
+        val x=i%w;val y=i/w;val c=p[i];val v=luma(c)
+        hist[v]++;total+=v
+        if(v>=250){clipped++;highY+=y}
+        if(v<=6)blacks++
+        val dx=(x+.5f)/w-cx;val dy=(y+.5f)/h-cy
+        if(spot!=null&&dx*dx+dy*dy<radius*radius*.36f){focus+=v;n++}
+        if(y<band)top+=v else if(y>=h-band)bottom+=v else mid+=v
+        if(y<band||y>=h-band)outer++
+        val r=red(c);val g=green(c);val b=blue(c)
+        if(v in 38..213&&maxOf(r,g,b)-minOf(r,g,b)<40){neutral++;cast+=r-b}
+    }
+    val mean=total.toFloat()/p.size
+    val gap=if(n>0)(total-focus).toFloat()/max(1,p.size-n)-focus.toFloat()/n else 0f
+    val centre=mid.toFloat()/max(1,p.size-outer)
+    fun edge(sum:Long)=((sum.toFloat()/(band*w)-max(centre+30,155f))*.32f).coerceIn(0f,24f)
+    val upper=edge(top);val lower=edge(bottom)
+    val notes=mutableListOf<String>()
+    if(gap>29)notes+="Dark subject · The area around the detected ${spot?.name} is dimmer than its surroundings. Try Relight or turn it toward softer light."
+    if(clipped>p.size/50){
+        val where=when{highY<clipped*h/3->"upper area";highY>2*clipped*h/3->"lower area";else->"image"}
+        notes+="Bright detail · ${100L*clipped/p.size}% of pixels are near white in the $where. Reduce exposure on a retake. Pure white detail cannot be restored."
+    }else if(max(upper,lower)>4)notes+="Bright ${if(upper>lower)"top" else "bottom"} edge · This may pull attention away. Auto softens the light there."
+    if(blacks>p.size/15||mean<65)notes+="Deep shadows · Try lifting Shadows slightly. If the dark areas look noisy, add light and reshoot."
+    if(mean>185&&clipped<=p.size/50)notes+="High exposure · Try lowering Exposure if you want more depth in the bright tones."
+    if(neutral>p.size/8&&abs(cast)>neutral*15)notes+="Possible ${if(cast>0)"warm" else "cool"} cast · Check a white or grey object before adjusting Warmth."
+    val spread=hist.indices.sumOf{hist[it]*(it-mean).toDouble().pow(2)}/p.size
+    if(spread<625&&mean in 65f..185f)notes+="Low contrast · Most tones are close together. Add contrast if you want more separation."
+    val lift=((gap-18)*.46f).coerceIn(0f,36f)
+    val map=if(lift+upper+lower>0)LightMap(cx,cy,if(n>0)radius else .36f,lift,-lift*.28f,-upper,-lower) else null
+    return Inspection(map,notes.take(3))
 }
