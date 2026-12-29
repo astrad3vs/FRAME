@@ -31,6 +31,15 @@ public class Layout7 {
     @Test public void review() throws Exception {
         var c=Robolectric.buildActivity(Main.class);c.get().setTheme(android.R.style.Theme_Material_NoActionBar);c.setup();
         Main m=c.get();
+        View welcome=m.getWindow().getDecorView();settle();
+        if(!m.getPage().equals("welcome"))throw new AssertionError("onboarding");
+        tap(welcome,"Privacy policy");settle();
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss();
+        tap(welcome,"Continue as guest");
+        if(!m.getPage().equals("welcome"))throw new AssertionError("consent");
+        tree(welcome).stream().filter(v->v instanceof CheckBox).findFirst().get().performClick();
+        tap(welcome,"Continue as guest");settle();
+        if(!m.getPage().equals("live"))throw new AssertionError("guest");
         m.setCameraGranted(true);m.live();settle();
         View root=m.getWindow().getDecorView();
         for(String menu:new String[]{"Guides","Film"}){
@@ -59,6 +68,11 @@ public class Layout7 {
         if(!help.isShowing())throw new AssertionError("Help");
         tap(help.getWindow().getDecorView(),"Apply Auto");settle();
         if(help.isShowing())throw new AssertionError("Apply Auto");
+        m.setGroup(2);m.review();settle();
+        tap(root,"Red");settle();
+        if(m.getChannel()!=1)throw new AssertionError("red channel");
+        m.setGrade(new Grade().adjusted(53,75));m.review();settle();
+        shot(root,"Curves10");
         m.setGrade(new Grade().adjusted(0,20).adjusted(1,35));
         m.getPrefs().edit().putBoolean("hist",true).apply();
         m.setMode(3);m.review();settle();Thread.sleep(400);settle();

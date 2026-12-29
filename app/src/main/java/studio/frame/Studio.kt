@@ -155,12 +155,20 @@ class ToneCanvas(val main:Main,val wheel:Int,val onEdit:(Grade,Boolean)->Unit):V
             p.color=0xff24272b.toInt();c.drawRoundRect(0f,0f,w,h,14*d,14*d,p)
             p.color=0x26ffffff;p.strokeWidth=d
             for(i in 0..4){c.drawLine(a+u*i/4,a,a+u*i/4,h-a,p);c.drawLine(a,a+v*i/4,w-a,a+v*i/4,p)}
-            p.color=MINT;p.strokeWidth=2*d
-            var prev=h-a
-            for(i in 1..4){
-                val yy=a+v*(1-i/4f-(if(i<4)main.grade[9+i] else 0)*.38f/255)
-                c.drawLine(a+u*(i-1)/4,prev,a+u*i/4,yy,p);prev=yy
-                if(i<4)c.drawCircle(a+u*i/4,yy,5*d,p)
+            p.color=0x66ffffff;c.drawLine(a,h-a,w-a,a,p)
+            val curve=ToneSpline(main.grade,main.channel)
+            fun py(value:Float)=a+v*(1-value)
+            val path=Path().apply{
+                moveTo(a,h-a)
+                for(i in 0..3)cubicTo(a+u*(i+1/3f)/4,py(curve.left(i)),
+                    a+u*(i+2/3f)/4,py(curve.right(i)),a+u*(i+1)/4,py(curve.y[i+1]))
+            }
+            p.color=curveInk[main.channel];p.strokeWidth=2*d;p.style=Paint.Style.STROKE
+            c.drawPath(path,p)
+            p.style=Paint.Style.FILL
+            for(i in 1..3){
+                p.color=curveInk[main.channel];c.drawCircle(a+u*i/4,py(curve.y[i]),6*d,p)
+                p.color=INK;c.drawCircle(a+u*i/4,py(curve.y[i]),3*d,p)
             }
         }
     }
@@ -177,7 +185,7 @@ class ToneCanvas(val main:Main,val wheel:Int,val onEdit:(Grade,Boolean)->Unit):V
             e.actionMasked==MotionEvent.ACTION_CANCEL->before
             wheel>=0->main.grade.adjusted(hue,(atan2(dy,dx)*180/PI+360).roundToInt()%360)
                 .adjusted(hue+1,(100*hypot(dx,dy)/radius).roundToInt())
-            else->main.grade.adjusted(handle+9,((1-(e.y-10*d)/(height-20*d)-handle/4f)*255/.38f).roundToInt())
+            else->main.grade.adjusted(main.channelStart+handle-1,((1-(e.y-10*d)/(height-20*d)-handle/4f)*255/.38f).roundToInt())
         }
         onEdit(g,end);invalidate()
         if(end){main.remember(before);parent.requestDisallowInterceptTouchEvent(false)}
@@ -266,3 +274,5 @@ class Proof(ctx:Context,val photo:PhotoView,val focus:Boolean,val change:(Float,
         invalidate();return true
     }
 }
+
+val curveInk=intArrayOf(WHITE,0xffff7169.toInt(),0xff65dba4.toInt(),0xff76afff.toInt())

@@ -7,7 +7,7 @@ val bands=listOf("Red","Orange","Yellow","Green","Aqua","Blue","Purple","Pink")
 val labels=listOf("Exposure","Contrast","Highlights","Shadows","Whites","Blacks",
     "Warmth","Tint","Vibrance","Saturation","Low","Mid","High",
     "Shadow hue","Shadow tone","Light hue","Light tone","Balance",
-    "Sharpen","Texture","Vignette","Grain")+bands.flatMap{listOf("Hue","Saturation","Luminance")}+listOf("Midtone hue","Midtone tone","Shadow light","Midtone light","Highlight light","Blending")
+    "Sharpen","Texture","Vignette","Grain")+bands.flatMap{listOf("Hue","Saturation","Luminance")}+listOf("Midtone hue","Midtone tone","Shadow light","Midtone light","Highlight light","Blending")+listOf("Red","Green","Blue").flatMap{listOf("$it low","$it mid","$it high")}
 fun controls(group:Int,band:Int)=when(group){
     0->0..5;1->6..9;2->10..12;3->(22+band*3)..(24+band*3);4->13..17;else->18..21
 }
@@ -22,7 +22,7 @@ private val styles=listOf(emptyMap(),
     mapOf(1 to 38,2 to -19,3 to 10,5 to -18,9 to -100,19 to 28,20 to 33,21 to 42))
 data class Grade(val v:List<Int> = List(labels.size){0},val stock:Int=0,val mix:Int=85,
     val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null){
-    operator fun get(i:Int)=v[i]
+    operator fun get(i:Int)=v.getOrElse(i){0}
     fun adjusted(i:Int,n:Int)=copy(v=v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
     fun resolved():Grade{
         var result=this
@@ -91,6 +91,10 @@ private fun byte(v:Float)=(v+.5f).toInt().coerceIn(0,255)
 // Build tone and channel lookup tables once per edit, never per pixel.
 class Develop(settings:Grade){
     private val g=settings.resolved()
+    private val channels=Array(3){k->
+        val spline=ToneSpline(g,k+1)
+        FloatArray(256){spline.at(it/255f)*255}
+    }
     val tone=FloatArray(256)
     private val hues=floatArrayOf(0f,32f,61f,120f,180f,232f,275f,325f,360f)
     private val mixer=(22 until 46).any{g[it]!=0}
@@ -101,12 +105,12 @@ class Develop(settings:Grade){
     private val cool=wheel(g[13]);private val light=wheel(g[15]);private val middle=wheel(g[46])
     init{
         val ev=2.0.pow(g[0]/110.0).toFloat()
-        val curve=floatArrayOf(0f,g[10]*.38f,g[11]*.38f,g[12]*.38f,0f)
+        val curve=ToneSpline(g,0)
         for(i in 0..255){
-            val t=i/255f;val z=t*4;val j=z.toInt().coerceAtMost(3)
+            val t=i/255f
             val sh=4*t*(1-t)*(1-t);val hi=4*t*t*(1-t)
             val adj=g[2]*hi*.95f+g[3]*sh*.95f+g[4]*t*t*t*.65f+g[5]*(1-t)*(1-t)*(1-t)*.65f
-            tone[i]=i*ev+(i-128)*g[1]*.006f+adj+curve[j]*(j+1-z)+curve[j+1]*(z-j)
+            tone[i]=i*ev+(i-128)*g[1]*.006f+adj+(curve.at(t)-t)*255
         }
         for(h in 0..359){
             var j=0;while(h>hues[j+1])j++
@@ -133,7 +137,7 @@ class Develop(settings:Grade){
                     delta+=wide.coerceIn(-40f,40f)*g[19]*.011f
                 }
             }
-            var r=red(c)+warm+tint*.5f;var b=blue(c)-warm+tint*.5f;var a=green(c)-tint
+            var r=channels[0][red(c)]+warm+tint*.5f;var b=channels[2][blue(c)]-warm+tint*.5f;var a=channels[1][green(c)]-tint
             val hi=maxOf(r,a,b);val lo=minOf(r,a,b);val d=hi-lo
             var boost=sat+vibrance*(1-min(d/170f,1f))
             if(mixer&&d>1){
@@ -190,12 +194,12 @@ class Develop(settings:Grade){
 
 // Signed amounts are in display luminance units. Geometry stays independent of export size.
 data class LightMap(val cx:Float,val cy:Float,val radius:Float,val lift:Float,
-                    val background:Float,val top:Float,val bottom:Float){
+                    val background:Float,val top:Float,val bottom:Float,val focusTone:Float=128f){
     fun offset(x:Float,y:Float,lum:Int):Float{
         val dx=(x-cx)/radius
         val dy=(y-cy)/radius
         val mask=(1-dx*dx-dy*dy).coerceAtLeast(0f)
-        val subject=mask*mask
+        val subject=mask*mask*(1f-.7f*((lum-focusTone)/95f).let{abs(it).coerceAtMost(1f)})
         val edge=top*(1-2*y).coerceAtLeast(0f)+bottom*(2*y-1).coerceAtLeast(0f)
         val highlight=((lum-105)/120f).coerceIn(0f,1f)
         return lift*subject*(1-highlight)+(1-subject)*(background+edge)*highlight
@@ -243,6 +247,40 @@ fun inspectPhoto(p:IntArray,w:Int,spot:Spot?):Inspection{
     val spread=hist.indices.sumOf{hist[it]*(it-mean).toDouble().pow(2)}/p.size
     if(spread<625&&mean in 65f..185f)notes+="Low contrast · Most tones are close together. Add contrast if you want more separation."
     val lift=((gap-18)*.46f).coerceIn(0f,36f)
-    val map=if(lift+upper+lower>0)LightMap(cx,cy,if(n>0)radius else .36f,lift,-lift*.28f,-upper,-lower) else null
+    val map=if(lift+upper+lower>0)LightMap(cx,cy,if(n>0)radius else .36f,lift,-lift*.28f,-upper,-lower,if(n>0)focus.toFloat()/n else 128f) else null
     return Inspection(map,notes.take(3))
+}
+
+// Bezier segments share tangents at each knot. Limit slopes at extrema.
+class ToneSpline(g:Grade,channel:Int){
+    private val start=if(channel==0)10 else 52+3*(channel-1)
+    private val identity=(start..start+2).all{g[it]==0}
+    val y=FloatArray(5){i->i*.25f+if(i in 1..3)g[start+i-1]*.38f/255 else 0f}
+    private val slope=FloatArray(5){i->
+        if(i==0)y[1]-y[0] else if(i==4)y[4]-y[3] else {
+            val a=y[i]-y[i-1];val b=y[i+1]-y[i]
+            if(a*b<=0)0f else 2*a*b/(a+b)
+        }
+    }
+    fun left(i:Int)=y[i]+slope[i]/3
+    fun right(i:Int)=y[i+1]-slope[i+1]/3
+    fun at(x:Float):Float{
+        if(identity)return x
+        val k=(x*4).toInt().coerceIn(0,3)
+        val t=x*4-k;val s=1-t
+        return s*s*s*y[k]+3*s*s*t*left(k)+3*s*t*t*right(k)+t*t*t*y[k+1]
+    }
+}
+
+// Penalise new clipping and implausible changes in the NIMA shortlist.
+fun defectCost(p:IntArray):Float{
+    var clipped=0;var black=0;var sum=0L;var squares=0L
+    for(c in p){
+        val y=luma(c);sum+=y;squares+=y*y
+        if(y<5)black++
+        if(y>250||maxOf(red(c),green(c),blue(c))==255)clipped++
+    }
+    val m=sum.toFloat()/p.size
+    val spread=sqrt(max(0f,squares.toFloat()/p.size-m*m))
+    return (black*1.1f+clipped*1.6f)/p.size+max(0f,abs(m-124)-55)*.004f+max(0f,34-spread)*.004f
 }

@@ -1,3 +1,4 @@
+import kotlin.math.abs
 import studio.frame.*
 import kotlin.math.*
 fun scene(x:Int,y:Int):IntArray=IntArray(W*H){
@@ -72,6 +73,13 @@ fun main(){
     verify(analyse(backlit,W,Spot(60,80)).grade[3]>analyse(backlit,W).grade[3],"Prioritize dark subject")
     val saturated=Develop(Grade().adjusted(9,-100)).render(palette,W,H,0,0,H)
     verify(saturated.all{red(it)==green(it)&&red(it)==blue(it)},"Desaturate")
+    for(k in 0..3){
+        val curve=ToneSpline(Grade().adjusted(if(k==0)11 else 53+3*(k-1),85),k)
+        verify(abs(curve.at(.5f)-(.5f+85*.38f/255))<.0001f,"Curve passes through handle $k")
+        verify(abs(curve.at(.375f)-(curve.at(.25f)+curve.at(.5f))/2)>.001f,"Cubic bend $k")
+        verify((0..1000).all{curve.at(it/1000f) in 0f..1f},"Bounded curve $k")
+    }
+    verify(defectCost(intArrayOf(0xffffff))>defectCost(intArrayOf(0x888888)),"Penalize clipping")
     val all=Grade(labels.indices.map{maximum(it)})
     val processed=Develop(all).render(palette,W,H,0,0,H)
     val end=Develop(all).render(palette.copyOfRange(93*W,W*H),W,H,96,3,64)

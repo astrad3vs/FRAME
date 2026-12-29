@@ -1,6 +1,10 @@
-# FRAME v0.7.2 · Android preview
+# FRAME v0.8 · Android preview
 
 **[Download previous Android build (0.7)](https://github.com/astrad3vs/FRAME/raw/refs/heads/main/FRAME-0.7.apk)** · Signed APK · Android 10+
+
+Build 10 · Choose device sign-in or guest access on first launch. Android verifies your screen lock at each new launch if enabled. Returning from the background does not relock FRAME. This is local access only. Read the [privacy policy](PRIVACY.md) and [terms](TERMS.md).
+
+In Adjust → Curve, choose RGB, Red, Green or Blue. Drag the three tonal anchors or use the sliders. Reset affects only the selected channel. The graph and renderer use the same cubic Bézier interpolation. Auto compares the original with four candidates using NIMA and penalties for lost detail, low contrast and extreme exposure.
 
 Source preview · Build 9 · In the editor, tap Help for up to three observations about the original image. Close keeps your edits intact. Apply Auto replaces adjustments and keeps the film choice. Auto uses a soft region around detected subjects and graduated corrections for bright edges. These are estimates, not pixel segmentation. Saved looks omit image-specific light maps.
 
@@ -72,7 +76,7 @@ There are 52 values. Hue needs a nonzero tone amount. The look decoder accepts o
 | Reflections | A logistic classifier trained on simulated patches plus clipping and brightness checks filters likely glare. Reflected faces, pale objects and dim reflections remain difficult. |
 | Tracking | Up to nine high-contrast anchor patches vote on subject motion. A one-pixel dead zone suppresses jitter on the tracking grid. After three missed matches the guide pauses for manual selection. Featureless surfaces, fast pans and large scale changes can still break lock. |
 | Composition | The pretrained MobileNet NIMA model rates up to three candidate crops when multiple objects compete. Detection confidence, position and area also matter. At steady lock, NIMA compares the frame and proposed crop. A materially worse crop is skipped. Digital zoom is capped at 1.45× and depends on camera limits. |
-| Auto | Whole-frame and subject tones, neutral colours and saturation determine a starting correction. NIMA compares four versions on a 224 × 224 preview. Small score differences favour the base correction. A Basic label indicates the fallback if NIMA fails. Aesthetic predictions reflect training preferences and may disagree with yours. |
+| Auto | Whole-frame and subject tones, neutral colours and saturation determine a starting correction. NIMA compares five versions on a 224 × 224 preview. Small score differences favour the base correction. A Basic label indicates the fallback if NIMA fails. Aesthetic predictions reflect training preferences and may disagree with yours. |
 | Personal Auto | Off by default. Under **⋯ → Enable personal Auto**, opt in to learning from a manually corrected save. The first qualifying save per open photo contributes five scene statistics and ten bounded Light and Colour adjustments relative to standard Auto. Local kernel regression gives greater weight to recent, similar scenes. Up to 48 examples are retained without photos. Pause or clear them at any time. Tap Auto again to use new settings. |
 
 The app has no network permission. It uses Camera2, conventional sRGB processing and JPEG output. The preview is downsampled. Edited export processes strips up to 13 MP or a lower memory-dependent limit. Pixel-scale detail can differ across sizes. Digital zoom cannot restore missing sensor detail.

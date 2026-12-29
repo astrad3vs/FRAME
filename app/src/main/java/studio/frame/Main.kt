@@ -45,6 +45,8 @@ class Main:Activity(),SensorEventListener {
     lateinit var overlay:FrameLayout
     var grade=Grade()
     var autoValues=Grade()
+    var channel=0
+    val channelStart get()=if(channel==0)10 else 52+3*(channel-1)
     var autoSummary=""
     private var helpNotes=emptyList<String>()
     private var latest:Bitmap?=null
@@ -93,6 +95,7 @@ class Main:Activity(),SensorEventListener {
     }
     override fun onActivityResult(request:Int,result:Int,data:Intent?){
         super.onActivityResult(request,result,data)
+        if(request==72){if(result==RESULT_OK&&page=="welcome")enterStudio(true);return}
         if(request==51){
             if(result==RESULT_OK&&page=="review")data?.data?.takeIf{it.scheme=="content"}?.let{writePhoto(exportingEdit,it,false)}
             return
@@ -169,7 +172,67 @@ class Main:Activity(),SensorEventListener {
         cameraStock=prefs.getInt("cameraStock",0).coerceIn(stocks.indices)
         cameraMix=prefs.getInt("cameraMix",85).coerceIn(0,100)
         auto=prefs.getBoolean("auto",true)
+        if(!prefs.getBoolean("welcome10",false)||prefs.getBoolean("deviceLogin",false))welcome() else page="live"
+    }
+    private fun policy(privacy:Boolean){
+        android.app.AlertDialog.Builder(this).setTitle(if(privacy)"Privacy policy" else "Terms of use")
+            .setMessage(if(privacy)"""FRAME by astrad3vs · 29 December 2026
+
+Camera frames and selected images are analysed on this device for framing, grading and optional feedback. FRAME has no internet permission, analytics, ads or cloud account. Android verifies device sign-in. FRAME receives the result, never your PIN or biometric data.
+
+Camera access is optional. Revoke it in Android settings. Your chosen file provider may sync files separately. Exported images remain until you delete them. Original exports may include metadata.
+
+Settings, saved looks and optional personalised Auto adjustments stay locally until cleared. Clear learned adjustments in Editor options. Clear app storage or uninstall to remove all local settings. This does not remove exported photos.
+
+Privacy questions can go to github.com/astrad3vs/FRAME/issues. This is public. Do not post private information or photos."""
+            else """FRAME by astrad3vs · 29 December 2026
+
+Use FRAME only with images you may lawfully use. Respect the privacy and permissions of people you photograph. Your images remain yours. FRAME does not claim rights to them.
+
+This preview can make mistakes. Check edits and keep originals before relying on exports. Local sign-in checks the current device user at launch. It does not encrypt your gallery or create an online account.
+
+You may stop using FRAME at any time. These terms do not limit your statutory rights. Third-party components retain their own licences. Contact github.com/astrad3vs/FRAME/issues for support.""")
+            .setPositiveButton("Done",null).show()
+    }
+    private fun enterStudio(device:Boolean){
+        prefs.edit().putBoolean("welcome10",true).putBoolean("deviceLogin",device).apply()
         page="live"
+        if(active)openStudio()
+    }
+    private fun openStudio(){
+        cameraGranted=checkSelfPermission(Manifest.permission.CAMERA)==0
+        if(cameraGranted)live() else permission()
+    }
+    @Suppress("DEPRECATION")
+    private fun welcome(){
+        val locked=prefs.getBoolean("deviceLogin",false)
+        val root=root("welcome")
+        val card=row(true).apply{setPadding(dp(18),dp(26),dp(18),dp(18))}
+        root.slot(ScrollView(this).apply{addView(card)},0,1f)
+        card.slot(label("F R A M E     /     STUDIO",12,MINT,true),52)
+        card.slot(label(if(locked)"Welcome back" else "Find your light.",33,WHITE,true),84)
+        card.slot(label("Camera, colour and guided edits.\nProcessed on this device.",16,sand,true),80)
+        card.slot(View(this).apply{setBackgroundColor(0xff373b40.toInt())},1)
+        card.slot(label("Device sign-in uses Android’s screen lock each time FRAME starts. No cloud account or sync.",14,sand,true),92)
+        val agree=CheckBox(this).apply{
+            text="I agree to the terms and have read the privacy policy."
+            setTextColor(WHITE);textSize=14f
+        }
+        if(!locked)card.addView(agree,-1,-2)
+        card.slot(row().apply{
+            slot(button("Terms of use"){policy(false)}.apply{textSize=14f;setTextColor(MINT)},48)
+            slot(button("Privacy policy"){policy(true)}.apply{textSize=14f;setTextColor(MINT)},48)
+        },60)
+        fun accepted()=if(locked||agree.isChecked)true else{toast("Review and accept the terms first.");false}
+        card.slot(button("Sign in with device",true){
+            if(accepted()){
+                val intent=getSystemService(android.app.KeyguardManager::class.java)
+                    .createConfirmDeviceCredentialIntent("FRAME","Confirm your screen lock")
+                if(intent==null)toast("Set up a screen lock in Android settings first.")
+                else startActivityForResult(intent,72)
+            }
+        }.apply{background=pill(MINT)},54)
+        if(!locked)card.slot(button("Continue as guest"){if(accepted())enterStudio(false)},58)
     }
     fun toast(msg:String)=Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
     fun release(){
@@ -179,10 +242,7 @@ class Main:Activity(),SensorEventListener {
     }
     override fun onResume(){
         super.onResume();active=true
-        if(page=="live"){
-            cameraGranted=checkSelfPermission(Manifest.permission.CAMERA)==0
-            if(cameraGranted)live() else permission()
-        }
+        if(page=="live")openStudio()
     }
     fun permission(){
         val r=root("live")
@@ -625,11 +685,15 @@ class Main:Activity(),SensorEventListener {
                 if(sample224!==image)sample224.recycle()
                 val report=inspectPhoto(p,144,obj)
                 val baseGrade=stats.grade.copy(lighting=report.map)
-                val candidates=alternatives(baseGrade)
-                val scores=candidates.mapNotNull{g->score{it.rate(Develop(g).render(rgb,224,224,0,0,224))}}
+                val candidates=alternatives(baseGrade)+Grade()
+                val initialCost=defectCost(rgb)
+                val scores=candidates.mapNotNull{g->
+                    val pixels=Develop(g).render(rgb,224,224,0,0,224)
+                    score{it.rate(pixels)}?.let{it+(initialCost-defectCost(pixels))*1.8f}
+                }
                 val ranked=scores.size==candidates.size
                 neutralAuto=if(ranked)chooseGrade(candidates,scores) else baseGrade
-                Triple(image,if(report.map!=null)"Local light and colour applied" else stats.summary,report.notes)
+                Triple(image,if(neutralAuto==Grade())"Original tones retained" else if(report.map!=null)"Local light and colour applied" else stats.summary,report.notes)
             }.getOrNull()
             runOnUiThread{
                 if(!isDestroyed){
@@ -700,8 +764,8 @@ class Main:Activity(),SensorEventListener {
                 val actions=android.app.AlertDialog.Builder(this).setTitle(names[i])
                 if(saved!=null)actions.setPositiveButton("Apply"){_,_->
                     val values=saved.split(",").mapNotNull{it.toIntOrNull()}
-                    if(values.size in listOf(46,52,58)){
-                        val old=grade;grade=if(values.size==58)Grade(values.take(52),values[52],values[53],values[54],values[55],values[56],values[57]) else Grade(values+List(labels.size-values.size){0});remember(old);editMode=2;review()
+                    if(values.size in listOf(46,52,58,67)){
+                        val old=grade;grade=if(values.size==67)Grade(values.take(61),values[61],values[62],values[63],values[64],values[65],values[66]) else if(values.size==58)Grade(values.take(52)+List(9){0},values[52],values[53],values[54],values[55],values[56],values[57]) else Grade(values+List(labels.size-values.size){0});remember(old);editMode=2;review()
                     }
                 }
                 actions.setNeutralButton(if(saved==null)"Save current" else "Replace…"){_,_->
@@ -718,7 +782,7 @@ class Main:Activity(),SensorEventListener {
     private fun options(){
         val toggle=if(learning)"Pause personal Auto" else "Enable personal Auto"
         android.app.AlertDialog.Builder(this).setTitle("Editor")
-            .setItems(arrayOf("Reset adjustments","My looks",toggle,"Clear preferences ("+taste().count+")","Editing tips")){_,i->
+            .setItems(arrayOf("Reset adjustments","My looks",toggle,"Clear preferences ("+taste().count+")","Editing tips","Terms of use","Privacy policy","Sign out on next launch")){_,i->
                 when(i){
                     0->{val old=grade;grade=Grade();remember(old);editMode=0;review()}
                     1->looks()
@@ -730,6 +794,8 @@ class Main:Activity(),SensorEventListener {
                             else prefs.edit().putBoolean("learning",!learning).apply()
                             refreshAuto();toast("Tap Auto to apply");review()
                         }.setNegativeButton("Cancel",null).show()
+                    5,6->policy(i==6)
+                    7->{prefs.edit().remove("welcome10").remove("deviceLogin").apply();toast("Choose sign-in again next launch")}
                     else->android.app.AlertDialog.Builder(this).setTitle("Editing tips")
                         .setMessage("Choose a tool below the photo. Scroll through sliders and double-tap a label to reset. Drag a wheel or curve directly. Pinch for detail and hold the preview for the original.")
                         .setPositiveButton("Done",null).show()
@@ -836,7 +902,7 @@ class Main:Activity(),SensorEventListener {
         val autoButton=button(if(learning)"✦  My Auto" else "✦  Auto"){
             val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix);remember(old);editMode=1;review()
         }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(0xff41351f.toInt())}
-        val tools=row()
+        val tools=row().apply{background=pill(0xff1a1d21.toInt()).apply{cornerRadius=dp(15).toFloat()}}
         fun item(icon:View,name:String,on:Boolean)=row(true).apply{
             contentDescription=name
             addView(icon,dp(32),dp(30))
@@ -856,6 +922,7 @@ class Main:Activity(),SensorEventListener {
         r.slot(tools,62)
         r.slot(View(this).apply{setBackgroundColor(0xff303337.toInt())},1)
         val panel=row(true)
+        panel.background=pill(0xff16191c.toInt()).apply{cornerRadius=dp(16).toFloat()}
         panel.setPadding(dp(3),dp(8),dp(5),dp(14))
         fun edit(g:Grade,end:Boolean){
             if(busy)return
@@ -890,7 +957,23 @@ class Main:Activity(),SensorEventListener {
             val hue=listOf(13,46,15)[wheel]
             for(i in listOf(hue,hue+1,48+wheel,51,17))slider(i)
         }else{
-            if(group==2)panel.slot(ToneCanvas(this,-1,::edit),136)
+            if(group==2){
+                val channels=row()
+                listOf("RGB","Red","Green","Blue").forEachIndexed{i,name->
+                    channels.slot(button(name){channel=i;review()}.apply{
+                        textSize=13f;setTextColor(curveInk[i])
+                        if(channel==i)background=pill(0xff343941.toInt())
+                    },40)
+                }
+                channels.slot(button("Reset"){
+                    val old=grade
+                    for(i in channelStart..channelStart+2)grade=grade.adjusted(i,0)
+                    remember(old);editMode=2;review()
+                }.apply{textSize=12f},40)
+                panel.slot(channels,46)
+                panel.slot(ToneCanvas(this,-1,::edit),166)
+                for(i in channelStart..channelStart+2)slider(i)
+            }else
             for(i in controls(group,band))slider(i)
         }
         val body=ScrollView(this).apply{addView(panel);isVerticalScrollBarEnabled=true}
