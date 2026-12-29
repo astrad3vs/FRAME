@@ -12,6 +12,10 @@ class Opening {
     }
 
     fun update(rgb:IntArray,stride:Int,height:Int,left:Int,top:Int,scale:Float){
+        detect(rgb,stride,height,left,top,scale,false)
+    }
+    fun fit(rgb:IntArray,stride:Int,height:Int,left:Int,top:Int,scale:Float)=detect(rgb,stride,height,left,top,scale,true)
+    private fun detect(rgb:IntArray,stride:Int,height:Int,left:Int,top:Int,scale:Float,once:Boolean):Boolean{
         val w=(stride*scale).toInt()
         val h=(height*scale).toInt()
         val lum=IntArray(w*h){i->
@@ -41,11 +45,13 @@ class Opening {
         }
         val edges=listOf(side(true,false),side(false,false),side(true,true),side(false,true))
         val clear=edges.count{it!=null}>=3
-        if(clear)misses=0 else if(++misses<4)return
+        if(once&&!clear)return false
+        if(clear)misses=0 else if(++misses<4)return false
         val target=floatArrayOf(.14f,.13f,.86f,.87f)
         for(i in bounds.indices){
             val delta=(if(clear)edges[i]?:target[i] else target[i])-bounds[i]
-            if(abs(delta)>.009f)bounds[i]+=delta*.4f
+            if(once)bounds[i]+=delta else if(abs(delta)>.009f)bounds[i]+=delta*.4f
         }
+        return clear
     }
 }

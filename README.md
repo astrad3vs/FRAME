@@ -1,6 +1,11 @@
-# FRAME v0.10 · Android preview
+# FRAME v0.11 · Android preview
 
-**[Download FRAME 0.10 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.10/FRAME-0.10.apk)** · Signed APK · Android 10+
+**[Download previous FRAME 0.10 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.10/FRAME-0.10.apk)** · Signed APK · Android 10+
+
+## Build 13 · Adjustable composition guides
+Open Guides, select a pattern and tap Adjust guide. Drag to move, pinch or tap + and − to resize, then Lock. Rotate turns the pattern 90°. Reset restores the default placement and Cancel discards changes. Each guide remembers its placement on this device. In Scout, positions are relative to the crop.
+
+Frame in a Frame stays still. Tap Fit once in Adjust guide to detect a doorway or window from one preview frame. If the edges are unclear, the existing placement stays in place. Guides only appear in the viewfinder.
 
 ## Build 12 · Presets
 Choose Presets beside Film before capture or open Presets in the editor. Normal clears the grade. Honey, Blue hour, Soft matte and Ink are editable starting points. Camera thumbnails preview the grade and the live view shows film only. The full preset applies on capture.
@@ -24,7 +29,7 @@ In Adjust → Curve, choose RGB, Red, Green or Blue. Drag the three tonal anchor
 
 Source preview · Build 9 · In the editor, tap Help for up to three observations about the original image. Close keeps your edits intact. Apply Auto replaces adjustments and keeps the film choice. Auto uses a soft region around detected subjects and graduated corrections for bright edges. These are estimates, not pixel segmentation. Saved looks omit image-specific light maps.
 
-Build 8 appears as FRAME on Android. Golden Ratio Grid uses 38.2% and 61.8% divisions. Golden Spiral is a separate curved guide. Frame in a Frame follows strong horizontal and vertical edges around openings and falls back to a centred guide.
+Build 8 appears as FRAME on Android. Golden Ratio Grid uses 38.2% and 61.8% divisions. Golden Spiral is a separate curved guide. In build 13, Frame in a Frame stays fixed until adjusted.
 
 An offline camera and photo editor for Android 10 and newer. The signed 0.7 preview updates 0.6 in place with its existing application ID and signing certificate. Photos already saved in Pictures remain available. The app requests camera access. Photos stay on your device. You can open a photo with the system picker even if camera access is denied.
 

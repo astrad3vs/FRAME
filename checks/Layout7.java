@@ -61,6 +61,22 @@ public class Layout7 {
             }
             tap(sheet,"Done");settle();
         }
+        tap(root,"Guides");settle();tap(dialog(),"Frame in a Frame");settle();tap(dialog(),"Adjust guide");settle();
+        View surface=tree(dialog()).stream().filter(v->"Move and resize guide".equals(v.getContentDescription())).findFirst().get();
+        surface.dispatchTouchEvent(MotionEvent.obtain(100,100,0,100,100,0));
+        surface.dispatchTouchEvent(MotionEvent.obtain(100,120,2,130,145,0));
+        surface.dispatchTouchEvent(MotionEvent.obtain(100,140,1,130,145,0));
+        tap(dialog(),"Shrink guide");tap(dialog(),"Rotate");tap(dialog(),"Lock");settle();
+        var pose=m.getFinder().getPose();
+        if(pose.getX()<=0||pose.getY()<=0||pose.getZoom()>=1||pose.getDegrees()!=90)throw new AssertionError("move");
+        for(int i=1;i<=13;i++)if(i!=3){
+            m.getFinder().setLayoutId(i);
+            if(m.getFinder().getPose().getZoom()!=1f)throw new AssertionError("leaked placement");
+        }
+        m.getFinder().setLayoutId(3);
+        if(!pose.equals(m.getFinder().getPose()))throw new AssertionError("lost placement");
+        tap(root,"Guides");settle();tap(dialog(),"Adjust guide");settle();tap(dialog(),"Reset");tap(dialog(),"Cancel");settle();
+        if(!pose.equals(m.getFinder().getPose()))throw new AssertionError("cancel");
         tap(root,"Presets");settle();tap(dialog(),"Blue hour");settle();
         if(!"Blue hour".equals(m.getPrefs().getString("activePreset","")))throw new AssertionError("camera preset");
         tap(root,"Presets");settle();tap(dialog(),"Normal");settle();

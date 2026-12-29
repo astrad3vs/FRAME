@@ -635,16 +635,6 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val poll=object:Runnable{
             override fun run(){
                 if(lens!==l||!active||!l.ready)return
-                if(finder.layoutId==3&&!tutorial){
-                    v.getBitmap(W,H)?.let{image->
-                        val data=IntArray(W*H)
-                        image.getPixels(data,0,W,0,0,W,H)
-                        image.recycle()
-                        val crop=finder.proposal
-                        finder.opening.update(data,W,H,crop?.left?:0,crop?.top?:0,crop?.scale?:1f)
-                        finder.invalidate()
-                    }
-                }
                 if(!guide||locked||tutorial||counting||SystemClock.elapsedRealtime()<hintUntil){v.postDelayed(this,200);return}
                 if(scouting){
                     val view=finder

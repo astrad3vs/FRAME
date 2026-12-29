@@ -84,9 +84,13 @@ class Badge(context:Context,val kind:String):View(context){
 }
 
 class Finder(ctx:Context):View(ctx){
-    val opening=Opening()
+    private val positions=ctx.getSharedPreferences("guidePositions",0)
+    var pose=GuidePose()
+    fun savePose(){
+        positions.edit().putString("pose$layoutId",pose.encode()).apply()
+    }
     var layoutId=1
-        set(value){field=value;if(value!=3)opening.reset()}
+        set(value){field=value;pose=GuidePose.load(positions.getString("pose$value",null));invalidate()}
     var reverse=false
     var proposal:Crop?=null
     var guiding=true
@@ -106,8 +110,13 @@ class Finder(ctx:Context):View(ctx){
         c.save()
         if(target!=null)c.translate(w*target.left/W,h*target.top/H)
         val size=target?.scale?:1f
-        drawGuide(c,w*size,h*size,layoutId,reverse,0x44000000,dp*1.8f,opening.bounds)
-        drawGuide(c,w*size,h*size,layoutId,reverse,0xcaffffff.toInt(),dp*.83f,opening.bounds)
+        val gw=w*size;val gh=h*size
+        c.clipRect(0f,0f,gw,gh)
+        c.translate(gw*pose.x,gh*pose.y)
+        c.rotate(pose.degrees,gw/2,gh/2)
+        c.scale(pose.zoom,pose.zoom,gw/2,gh/2)
+        drawGuide(c,gw,gh,layoutId,reverse,0x66000000,dp*1.8f/pose.zoom,pose.edges)
+        drawGuide(c,gw,gh,layoutId,reverse,0xcaffffff.toInt(),dp*.83f/pose.zoom,pose.edges)
         c.restore()
         val cx=w/2;val cy=h/2
         tilt?.let{t->

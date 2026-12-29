@@ -10,7 +10,7 @@ val guides=listOf(
     "Off" to "Hide composition lines for a clean view.",
     "Rule of Thirds" to "Place eyes or a point of interest at an intersection.",
     "Golden Ratio Grid" to "Align your subject with a 38% or 62% crossing.",
-    "Frame in a Frame" to "Aim at a doorway or window. The guide follows clear edges.",
+    "Frame in a Frame" to "Use Adjust guide to fit a doorway once or move the frame yourself.",
     "Golden Spiral" to "Lead the eye along a curve to the small end.",
     "Symmetry" to "Balance both halves around the central axis.",
     "Leading lines" to "Line up a road or path toward the vanishing point.",
@@ -136,11 +136,15 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
     }
     box.slot(row().apply{
         slot(title,44)
-        if(!film)addView(button("Flip"){finder.reverse=!finder.reverse;refresh();rebuild()},dp(54),dp(44))
+        if(!film)addView(button("Flip"){finder.reverse=!finder.reverse;refresh();rebuild()},dp(54),dp(48))
         addView(button("Done",true){sheet.dismiss()}.apply{background=pill(MINT);textSize=14f},dp(66),dp(48))
     },50)
     box.slot(rail,if(film)130 else 116)
     box.slot(desc,46)
+    if(!film)box.slot(button("Adjust guide"){
+        if(finder.layoutId==0)toast("Choose a guide first")
+        else{sheet.dismiss();adjustGuide(camera)}
+    }.apply{setTextColor(MINT)},50)
     if(film){
         val value=label("$cameraMix%",14,MINT)
         slider.progress=cameraMix;slider.contentDescription="Film strength"
@@ -163,4 +167,84 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
     sheet.setOnDismissListener{prefs.edit().putInt("cameraStock",cameraStock).putInt("cameraMix",cameraMix)
         .putInt("layoutGuide",finder.layoutId).putBoolean("reverseGuide",finder.reverse).apply()}
     sheet.show();appear(box)
+}
+
+data class GuidePose(val x:Float=0f,val y:Float=0f,val zoom:Float=1f,val degrees:Float=0f,val edges:FloatArray?=null){
+    fun encode()=(listOf(x,y,zoom,degrees)+edges.orEmptyValues()).joinToString(",")
+    private fun FloatArray?.orEmptyValues()=this?.toList()?:emptyList()
+    companion object{
+        fun load(raw:String?):GuidePose{
+            if(raw==null)return GuidePose()
+            val a=raw.split(",").map{it.toFloatOrNull()?.takeIf{n->n.isFinite()}?:return GuidePose()}
+            if(a.size !in listOf(4,8)||a[2] !in .35f..2.4f)return GuidePose()
+            return GuidePose(a[0],a[1],a[2],a[3],if(a.size==8)a.drop(4).toFloatArray() else null)
+        }
+    }
+}
+
+// Separate touch surface keeps guide gestures away from camera zoom, focus and Scout.
+fun Main.adjustGuide(camera:TextureView){
+    val view=finder
+    val initial=view.pose
+    val dialog=android.app.Dialog(this)
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+    val screen=row(true)
+    val bar=row(true).apply{setBackgroundColor(INK);setPadding(dp(12),0,dp(12),dp(8))}
+    val status=label("",14,MINT)
+    fun showPose(p:GuidePose){
+        view.pose=p;view.invalidate()
+        status.text=guides[view.layoutId].first+"    ·    "+(100*p.zoom).roundToInt()+"%    ·    "+p.degrees.roundToInt()+"°"
+    }
+    val touch=View(this).apply{contentDescription="Move and resize guide"}
+    val pinch=ScaleGestureDetector(this,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
+        override fun onScale(d:ScaleGestureDetector):Boolean{
+            val p=view.pose
+            showPose(p.copy(zoom=(p.zoom*d.scaleFactor).coerceIn(.35f,2.4f)))
+            return true
+        }
+    })
+    pinch.isQuickScaleEnabled=false
+    var lastX=0f;var lastY=0f;var multi=false
+    touch.setOnTouchListener{_,e->
+        pinch.onTouchEvent(e)
+        if(e.actionMasked==MotionEvent.ACTION_DOWN)multi=false
+        if(e.pointerCount>1)multi=true
+        if(!multi&&e.actionMasked==MotionEvent.ACTION_MOVE){
+            val size=view.proposal?.scale?:1f
+            val p=view.pose
+            showPose(p.copy(x=(p.x+(e.x-lastX)/max(1f,view.width*size)).coerceIn(-.48f,.48f),
+                y=(p.y+(e.y-lastY)/max(1f,view.height*size)).coerceIn(-.48f,.48f)))
+        }
+        lastX=e.x;lastY=e.y;true
+    }
+    screen.slot(touch,0,1f)
+    bar.slot(status,32)
+    bar.slot(label("Drag to move   ·   Pinch to resize",14,sand),25)
+    bar.slot(row().apply{
+        slot(button("−"){showPose(view.pose.copy(zoom=max(.35f,view.pose.zoom-.1f)))}.apply{contentDescription="Shrink guide"},48)
+        slot(button("+"){showPose(view.pose.copy(zoom=min(2.4f,view.pose.zoom+.1f)))}.apply{contentDescription="Enlarge guide"},48)
+        slot(button("Rotate"){showPose(view.pose.copy(degrees=(view.pose.degrees+90f)%360f))},48)
+        if(view.layoutId==3)slot(button("Fit once"){
+            val img=camera.getBitmap(W,H)
+            if(img==null){toast("Camera is still opening");return@button}
+            val data=IntArray(W*H)
+            img.getPixels(data,0,W,0,0,W,H);img.recycle()
+            val crop=view.proposal
+            val opening=Opening()
+            if(opening.fit(data,W,H,crop?.left?:0,crop?.top?:0,crop?.scale?:1f))
+                showPose(GuidePose(edges=opening.bounds.copyOf()))
+            else toast("No clear opening found. Drag or pinch to position.")
+        }.apply{textSize=14f},48)
+    },50)
+    bar.slot(row().apply{
+        slot(button("Cancel"){dialog.cancel()},50)
+        slot(button("Reset"){showPose(GuidePose())},50)
+        slot(button("Lock",true){view.savePose();dialog.dismiss()}.apply{background=pill(MINT)},50)
+    },54)
+    screen.slot(bar,169)
+    showPose(initial)
+    dialog.setOnCancelListener{showPose(initial)}
+    dialog.setContentView(screen)
+    dialog.window?.apply{setBackgroundDrawableResource(android.R.color.transparent);setDimAmount(0f);setLayout(-1,-1)}
+    dialog.show()
 }
