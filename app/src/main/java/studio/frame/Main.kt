@@ -399,9 +399,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         quickRow()
         val stockLabel=label("",14,cream)
+        val presetLabel=label("",14,cream).apply{setSingleLine();ellipsize=android.text.TextUtils.TruncateAt.END}
         fun showSelection(){
             quickRow()
             layoutLabel.text=guides[finder.layoutId].first
+            presetLabel.text=prefs.getString("activePreset","Normal")
             stockLabel.text=stocks[cameraStock]+if(cameraStock>0)"   $cameraMix%" else ""
             finder.invalidate()
         }
@@ -419,6 +421,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         menu.slot(menuItem("Guides",layoutLabel,false),49)
         menu.addView(View(this).apply{setBackgroundColor(0x33ffffff)},dp(1),dp(27))
         menu.slot(menuItem("Film",stockLabel,true),49)
+        menu.addView(View(this).apply{setBackgroundColor(0x33ffffff)},dp(1),dp(27))
+        menu.slot(menuItem("Presets",presetLabel,false).apply{setOnClickListener{if(!busy)presets(v,::showSelection)}},49)
         r.slot(menu,51)
         val photo=button("Photo"){}
         val guided=button("Director"){}
@@ -495,7 +499,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         listOf(photo,guided,scout).forEach{it.textSize=14f;it.typeface=Typeface.DEFAULT_BOLD}
         fun capture(){
             if(lens?.ready==true){
-                capturedLook=if(cameraStock==0||cameraMix==0)Grade() else Grade(stock=cameraStock,mix=cameraMix)
+                val recipe=recipes()[prefs.getString("activePreset","Normal")]?:Grade()
+                capturedLook=recipe.copy(stock=cameraStock,mix=cameraMix)
                 capturedCrop=if(scouting)finder.proposal else null
                 captureMirror=front
                 if(tutorial){tutorial=false;overlay.removeAllViews();prefs.edit().putBoolean("tour2",true).apply()}
@@ -866,6 +871,100 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }
         },delay)
     }
+    private fun Grade.recipe()=copy(framing=Framing(),spots=emptyList(),lighting=null)
+    private fun recipes():Map<String,Grade>{
+        fun style(vararg values:Pair<Int,Int>)=values.fold(Grade()){g,(i,n)->g.adjusted(i,n)}
+        val list=linkedMapOf("Normal" to Grade(),
+            "Honey" to style(0 to 5,2 to -30,3 to 18,6 to 16,7 to 4,8 to 10,15 to 40,16 to 13),
+            "Blue hour" to style(1 to 16,2 to -24,6 to -9,13 to 218,14 to 20,15 to 34,16 to 12,38 to 18),
+            "Soft matte" to style(1 to -12,3 to 18,9 to -12,10 to 15,12 to -9,19 to -10,21 to 12),
+            "Ink" to style(1 to 27,2 to -18,5 to -14,9 to -100,19 to 23,21 to 20))
+        for(key in prefs.all.keys.filter{it.startsWith("preset/")}.sorted()){
+            val name=key.removePrefix("preset/")
+            runCatching{readEdit(prefs.getString(key,"")!!)}.getOrNull()?.let{list[name]=it}
+        }
+        return list
+    }
+    private fun saveRecipe(name:String?=null){
+        sheet(if(name==null)"New preset" else "Edit preset"){d->
+            val field=EditText(this@Main).apply{
+                setSingleLine();setTextColor(cream);setHintTextColor(sand);hint="Preset name"
+                filters=arrayOf(android.text.InputFilter.LengthFilter(28));setText(name.orEmpty())
+            }
+            slot(field,58)
+            slot(label("Saves colour, film, detail and Relight. Crop and spot fixes stay on this photo.",14,sand,true),62)
+            fun save(replace:Boolean){
+                val title=field.text.toString().trim()
+                if(title.isEmpty()||recipes().keys.any{it!=name&&it.equals(title,true)}){
+                    field.error="Choose a unique name";return
+                }
+                val value=if(replace)grade.recipe().serializeEdit() else prefs.getString("preset/$name",null)?:return
+                val e=prefs.edit()
+                if(name!=null){
+                    e.remove("preset/$name")
+                    if(prefs.getString("activePreset","")==name)e.putString("activePreset",title)
+                }
+                e.putString("preset/$title",value).apply()
+                d.dismiss();toast("Saved $title")
+            }
+            slot(button(if(name==null)"Save preset" else "Replace with current edits",true){save(true)},52)
+            if(name!=null){
+                slot(button("Rename only"){save(false)},50)
+                slot(button("Delete preset"){
+                    d.dismiss()
+                    sheet("Delete $name?"){confirm->
+                        slot(button("Delete preset"){
+                            val e=prefs.edit().remove("preset/$name")
+                            if(prefs.getString("activePreset","")==name)e.remove("activePreset")
+                            e.apply();confirm.dismiss();toast("Preset deleted")
+                        },52)
+                    }
+                },50)
+            }
+        }
+    }
+    private fun presets(camera:TextureView?=null,refresh:()->Unit={}){
+        val choices=recipes()
+        val active=if(camera==null)choices.entries.firstOrNull{it.value==grade.recipe()}?.key
+            else prefs.getString("activePreset","Normal")
+        val source=if(camera==null)preview else if(camera.isAvailable)camera.getBitmap(120,160) else null
+        val small=source?.let{val scale=144f/max(it.width,it.height)
+            Bitmap.createScaledBitmap(it,max(1,(scale*it.width).roundToInt()),max(1,(scale*it.height).roundToInt()),true)}
+        sheet("Presets"){d->
+            if(camera==null)slot(button("+   Save current edits",true){d.dismiss();saveRecipe()},50)
+            else slot(label("Preview here. Full edits apply after capture. Film can be changed separately.",14,sand,true),56)
+            choices.forEach{(name,g)->
+                val custom=prefs.contains("preset/$name")
+                val line=row()
+                val thumb=ImageView(this@Main).apply{scaleType=ImageView.ScaleType.CENTER_CROP}
+                if(small!=null){
+                    line.addView(thumb,dp(52),dp(52))
+                    thumb.post{if(d.isShowing)worker.execute{
+                        val bmp=applyGrade(small,g)
+                        runOnUiThread{if(d.isShowing)thumb.setImageBitmap(bmp)}
+                    }}
+                }
+                line.contentDescription=name
+                line.setOnClickListener{
+                    d.dismiss()
+                    if(camera!=null){
+                        cameraStock=g.stock;cameraMix=g.mix
+                        prefs.edit().putString("activePreset",name).putInt("cameraStock",g.stock).putInt("cameraMix",g.mix).apply()
+                        camera.setLayerPaint(monitor(cameraStock,cameraMix));refresh()
+                    }else{
+                        val old=grade
+                        grade=g.copy(framing=old.framing,spots=old.spots)
+                        remember(old);mode=0;editMode=2;review()
+                    }
+                }
+                line.slot(label((if(active==name)"✓   " else "")+name,16,if(active==name)MINT else cream).apply{
+                    maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+                },56)
+                if(custom&&camera==null)line.addView(button("Edit"){d.dismiss();saveRecipe(name)}.apply{setTextColor(MINT)},dp(60),dp(50))
+                slot(line,64)
+            }
+        }
+    }
     private fun looks(){
         val names=Array(3){i->prefs.getString("lookName$i",null)?:"Empty slot ${i+1}"}
         sheet("My looks"){dlg->
@@ -1010,6 +1109,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     remember(old);editMode=2;review()
                 }
             }
+            action("Presets"){presets()}
             action("My looks"){looks()}
             action("Reset adjustments"){val old=grade;grade=Grade();remember(old);editMode=0;review()}
             action(if(learning)"Pause personal Auto" else "Enable personal Auto"){
@@ -1107,6 +1207,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 if(selectedTab){background=pill(0xff373028.toInt());typeface=Typeface.DEFAULT_BOLD}
             },48)
         }
+        navigation.slot(button("Presets"){presets()}.apply{textSize=13f;setTextColor(MINT)},48)
         navigation.slot(button("Help"){
             if(!busy){
                 val notes=helpNotes.joinToString("\n\n").ifEmpty{

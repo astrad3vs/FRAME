@@ -61,6 +61,9 @@ public class Layout7 {
             }
             tap(sheet,"Done");settle();
         }
+        tap(root,"Presets");settle();tap(dialog(),"Blue hour");settle();
+        if(!"Blue hour".equals(m.getPrefs().getString("activePreset","")))throw new AssertionError("camera preset");
+        tap(root,"Presets");settle();tap(dialog(),"Normal");settle();
         m.setPreview(BitmapFactory.decodeFile("test.jpg"));
         m.setMode(0);m.review();settle();
         tap(root,"Help");settle();
@@ -110,6 +113,16 @@ public class Layout7 {
         paint.dispatchTouchEvent(MotionEvent.obtain(0,0,0,paint.getWidth()/2,paint.getHeight()/2,0));
         tap(root,"Apply");settle();
         if(m.getGrade().getSpots().isEmpty())throw new AssertionError("brush");
+        tap(root,"Presets");settle();tap(dialog(),"Honey");settle();
+        var honey=m.getGrade();
+        if(honey.get(6)!=16)throw new AssertionError("warmth");
+        tap(root,"Presets");settle();tap(dialog(),"+   Save current edits");settle();
+        ((EditText)tree(dialog()).stream().filter(v->v instanceof EditText).findFirst().get()).setText("Weekend");
+        tap(dialog(),"Save preset");settle();
+        tap(root,"Presets");settle();tap(dialog(),"Normal");settle();
+        if(m.getGrade().get(6)!=0||m.getGrade().getFraming().getAspect()!=1f||m.getGrade().getSpots().isEmpty())throw new AssertionError("normal");
+        tap(root,"Presets");settle();tap(dialog(),"Weekend");settle();
+        if(!honey.equals(m.getGrade()))throw new AssertionError("preset round trip");
         var edits=m.getGrade();
         if(!edits.equals(WorkspaceKt.readEdit(WorkspaceKt.serializeEdit(edits))))throw new AssertionError("draft");
         tap(root,"Editor options");settle();tap(dialog(),"Paste edits");settle();
