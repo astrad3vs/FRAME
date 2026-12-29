@@ -67,6 +67,13 @@ class Badge(context:Context,val kind:String):View(context){
                 c.drawLine(-13f,0f,-6f,0f,p);c.drawLine(6f,0f,13f,0f,p)
                 c.drawCircle(0f,0f,5f,p);c.drawLine(0f,-10f,0f,-7f,p)
             }
+            "torch"->{
+                if(lit)p.style=Paint.Style.FILL
+                c.drawPath(Path().apply{
+                    moveTo(3f,-12f);lineTo(-8f,2f);lineTo(-1f,2f);lineTo(-3f,12f)
+                    lineTo(8f,-2f);lineTo(1f,-2f);close()
+                },p)
+            }
             "timer"->{
                 c.drawCircle(0f,2f,10f,p);c.drawLine(-3f,-12f,3f,-12f,p)
                 c.drawLine(0f,2f,4f,-3f,p);c.drawLine(8f,-6f,10f,-8f,p)
@@ -107,6 +114,8 @@ class Finder(ctx:Context):View(ctx){
         set(value){field=value;pose=GuidePose.load(positions.getString("pose$value",null));invalidate()}
     var reverse=false
     var proposal:Crop?=null
+    var expanded=false
+    var scanStart=0L
     var guiding=true
     var locked=false
     var point:Spot?=null
@@ -120,7 +129,18 @@ class Finder(ctx:Context):View(ctx){
         val dp=resources.displayMetrics.density
         p.style=Paint.Style.STROKE;p.strokeWidth=dp*.65f
         p.color=0x66ffffff
-        val target=proposal
+        if(scanStart!=0L){
+            val phase=(SystemClock.uptimeMillis()-scanStart)%1700/1700f
+            val glow=SweepGradient(w/2,h/2,intArrayOf(MINT,0xffff866a.toInt(),0xffcb93ff.toInt(),0xff76caff.toInt(),MINT),null)
+            glow.setLocalMatrix(Matrix().apply{setRotate(phase*360,w/2,h/2)})
+            p.shader=glow
+            for(i in 10 downTo 1){
+                p.strokeWidth=i*dp*2;p.alpha=if(i==1)255 else 16
+                c.drawRoundRect(0f,0f,w,h,dp*18,dp*18,p)
+            }
+            p.shader=null;p.color=0x66ffffff;p.strokeWidth=dp*.65f;postInvalidateOnAnimation()
+        }
+        val target=if(expanded)null else proposal
         c.save()
         if(target!=null)c.translate(w*target.left/W,h*target.top/H)
         val size=target?.scale?:1f
@@ -142,7 +162,7 @@ class Finder(ctx:Context):View(ctx){
                 c.drawLine(-w*.24f,0f,w*.24f,0f,p);c.restore()
             }
         }
-        proposal?.let{crop->
+        target?.let{crop->
             val x=crop.left*w/W;val y=crop.top*h/H
             val right=x+w*crop.scale;val bottom=y+h*crop.scale
             p.style=Paint.Style.FILL;p.color=0x99000000.toInt()
@@ -150,6 +170,8 @@ class Finder(ctx:Context):View(ctx){
             c.drawRect(0f,y,x,bottom,p);c.drawRect(right,y,w,bottom,p)
             p.style=Paint.Style.STROKE;p.strokeWidth=dp*1.7f;p.color=MINT
             c.drawRoundRect(x,y,right,bottom,dp*9,dp*9,p)
+            p.color=WHITE;p.strokeWidth=dp*2
+            brackets(c,p,(x+right)/2,(y+bottom)/2,dp*9)
             p.style=Paint.Style.FILL;p.textSize=dp*13;p.color=WHITE
             c.drawText(java.lang.String.format(java.util.Locale.US,"%.2f× crop",1f/crop.scale),x+dp*8,if(y>dp*22)y-dp*6 else y+dp*18,p)
             return

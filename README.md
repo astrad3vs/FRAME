@@ -2,6 +2,15 @@
 
 **[Download FRAME 0.13 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.13/FRAME-0.13.apk)** · Signed APK · Android 10+
 
+## Build 16 · Local masks, Scout and library
+
+- The camera offers a light toggle on supported devices and a wide zoom shortcut on Android 11+ cameras exposing zoom below 1×.
+- **Scout** lights the preview while it checks compositions. Drag the suggested frame, tap inside to zoom into it, then shoot. Tap again to return or use Rescan. The zoom previews the same digital crop used for saving. The shutter flash and diagonal reveal are screen effects.
+- **Masks** in the editor opens local adjustments. Use **+ Mask** to layer Radial, Linear or Brush selections. Move gradients with one finger, pinch and twist with two, or scroll the controls for precise sizing. Overlay shows the selection in red. Exposure, warmth and colour affect only the selection. Invert swaps the selected area. Apply commits the stack to edit history and the current draft. Cancel discards pending changes.
+- Masks are image-specific. Copying a look skips them. Applying a different crop clears them and Undo restores them. Each brush layer holds 3,000 interpolated samples. Brush size affects subsequent strokes.
+- **Gallery** beside the shutter shows accessible exports from Pictures/FRAME. Tap a thumbnail, swipe, open the grid, mark a local favourite, share or edit. Import opens Android’s file picker.
+- The welcome screen has original sunrise artwork, device sign-in and guest access. This build uses the existing offline models. No online account is required.
+
 ## Build 15 · Woodland Auto
 For shaded foliage framing a brighter path, Auto can now use a small on-device colour regression model. It uses a 12 × 16 brightness map, a soft foreground gradient and foliage colour to blend tone curves. Tap Woodland in Adjust to change strength or return to natural Auto. Also available manually from Presets.
 
@@ -53,7 +62,7 @@ The editor now opens on **Adjust** with all tools visible. **Relight** places a 
 
 ## Scout · experimental camera mode in 0.6
 
-Select **Scout**, aim and hold still. Its gold rectangle marks the suggested crop and stays in place. Tap the preview or Rescan after moving the phone. Take the shot manually. Save the Scout crop or choose **Save full original**. Save twice to keep both. The automatic crop keeps 70% of each axis, about 49% of the decoded pixels, without upscaling. Shooting before the rectangle appears keeps the full photo. A moving subject can leave the frame. Camera-specific preview and JPEG alignment need real device checks.
+Select **Scout**, aim and hold still. Its gold rectangle marks the suggested crop and stays in place. Tap Rescan after moving the phone. Take the shot manually. Save the Scout crop or choose **Save full original**. Save twice to keep both. The automatic crop keeps 70% of each axis, about 49% of the decoded pixels, without upscaling. Shooting before the rectangle appears keeps the full photo. A moving subject can leave the frame. Camera-specific preview and JPEG alignment need real device checks.
 
 FRAME's own 24 → 16 → 1 neural ranker uses brightness, contrast, saturation, fine edges, colour cast and clipping measured over four regions. The app evaluates a 5 × 5 grid, excluding likely central glare. NIMA reranks up to three finalists including the centre when eligible. Director also uses the small model when comparing recognised objects. Face and tap priorities remain intact.
 

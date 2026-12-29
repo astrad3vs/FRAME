@@ -14,6 +14,19 @@ fun main(){
     fun verify(test:Boolean,name:String){
         check(test){name};passes++;println("PASS $name")
     }
+    val ellipse=Mask(exposure=100)
+    val pen=Mask(kind=2,strokes=listOf(Dab(.5f,.5f,.1f)))
+    val linear=Mask(kind=1)
+    for(m in listOf(ellipse,pen,linear))verify(Mask.decode(m.encode())==m,"Mask encoding ${m.kind}")
+    val falloff=Coverage(pen,.75f)
+    verify(falloff.at(.5f,.5f)>.99f&&falloff.at(.25f,.5f)==0f,"Feathered stroke")
+    verify(Coverage(linear,1f).at(.5f,.9f)==1f&&Coverage(linear.copy(inverse=true),1f).at(.5f,.9f)==0f,"Linear inversion")
+    val processor=Develop(Grade(masks=listOf(ellipse)))
+    val sample16=IntArray(10000){0xff404040.toInt()}
+    val whole=processor.render(sample16,100,100,0,0,100)
+    verify(red(whole[5050])==128&&red(whole[0])==64,"Local exposure")
+    verify((processor.render(sample16,100,100,0,0,50)+processor.render(sample16,100,100,50,50,50)).contentEquals(whole),"Export strip continuity")
+
     val d=Director()
     val plain=IntArray(W*H){0x888888}
     verify(d.process(plain).point==null,"Ignore blank wall")

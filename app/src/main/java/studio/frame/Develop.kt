@@ -21,7 +21,7 @@ private val styles=listOf(emptyMap(),
     mapOf(1 to 25,2 to -23,5 to -11,6 to -10,8 to 21,13 to 202,14 to 27,15 to 44,16 to 16,37 to -19,38 to 25,19 to 22),
     mapOf(1 to 38,2 to -19,3 to 10,5 to -18,9 to -100,19 to 28,20 to 33,21 to 42))
 data class Grade(val v:List<Int> = List(labels.size){0},val stock:Int=0,val mix:Int=85,
-    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null,val framing:Framing=Framing(),val spots:List<Dab> = emptyList(),val woodland:Int=0){
+    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null,val framing:Framing=Framing(),val spots:List<Dab> = emptyList(),val woodland:Int=0,val masks:List<Mask> = emptyList()){
     operator fun get(i:Int)=v.getOrElse(i){0}
     fun adjusted(i:Int,n:Int)=copy(v=v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
     fun resolved():Grade{
@@ -119,11 +119,13 @@ class Develop(settings:Grade,private val field:Woodland?=null){
         }
     }
     // One strip with optional halo rows for the local detail kernel.
+    private var layers=emptyArray<Coverage>()
     fun render(p:IntArray,w:Int,height:Int,yBase:Int,start:Int,rows:Int):IntArray{
         val out=IntArray(w*rows)
         val warm=g[6]*.48f;val tint=g[7]*.32f
         val sat=g[9]*.01f;val vibrance=g[8]*.012f
         val vg=g[20]*.004f;val grain=g[21]*.19f
+        if(yBase==0&&g.masks.isNotEmpty())layers=g.masks.map{Coverage(it,w.toFloat()/height)}.toTypedArray()
         for(k in out.indices){
             val i=start*w+k;val c=p[i];val x=k%w;val y=yBase+k/w
             val lum=luma(c)
@@ -193,6 +195,17 @@ class Develop(settings:Grade,private val field:Woodland?=null){
                 seed=(seed xor (seed ushr 16))*0x45d9f3b
                 val noise=((seed ushr 16)/32768f-1)*grain
                 r+=noise;a+=noise;b+=noise
+            }
+            for(layer in layers){
+                val alpha=layer.at((x+.5f)/w,(y+.5f)/height)
+                if(alpha<=0f)continue
+                val grey=(3*r+6*a+b)*.1f
+                val localSat=layer.m.saturation*.01f*alpha
+                val localWarm=layer.m.warmth*.45f*alpha
+                val gain=1+layer.gain*alpha
+                r=(r+(r-grey)*localSat)*gain+localWarm
+                a=(a+(a-grey)*localSat)*gain
+                b=(b+(b-grey)*localSat)*gain-localWarm
             }
             out[k]=(-16777216) or (byte(r) shl 16) or (byte(a) shl 8) or byte(b)
         }
@@ -295,3 +308,64 @@ fun defectCost(p:IntArray):Float{
 
 data class Framing(val aspect:Float=0f,val rotation:Float=0f,val vertical:Float=0f,val horizontal:Float=0f,val zoom:Float=1f,val x:Float=.5f,val y:Float=.5f)
 data class Dab(val x:Float,val y:Float,val radius:Float)
+
+// Image-space coordinates survive preview resizing and strip-based JPEG export.
+data class Mask(val kind:Int=0,val cx:Float=.5f,val cy:Float=.5f,
+    val rx:Int=32,val ry:Int=18,val angle:Int=0,val feather:Int=65,
+    val exposure:Int=40,val warmth:Int=0,val saturation:Int=0,val inverse:Boolean=false,
+    val strokes:List<Dab> = emptyList()){
+    fun encode()=listOf(kind,cx,cy,rx,ry,angle,feather,exposure,warmth,saturation,if(inverse)1 else 0)
+        .joinToString(",")+strokes.joinToString(""){",${it.x},${it.y},${it.radius}"}
+    companion object{
+        fun decode(text:String):Mask{
+            val v=text.split(",").map{it.toFloat()}
+            fun n(i:Int)=v[i].toInt()
+            return Mask(n(0),v[1],v[2],n(3),n(4),n(5),n(6),n(7),n(8),n(9),n(10)==1,
+                v.drop(11).chunked(3).map{Dab(it[0],it[1],it[2])})
+        }
+    }
+}
+
+class Coverage(val m:Mask,private val aspect:Float,previous:Coverage?=null){
+    private val cs=cos(m.angle*PI/180).toFloat()
+    private val sn=sin(m.angle*PI/180).toFloat()
+    val gain=2f.pow(m.exposure/100f)-1f
+    private fun smooth(a:Float):Float{
+        val t=a.coerceIn(0f,1f)
+        return t*t*(3-2*t)
+    }
+    private val size=384
+    private val map:FloatArray?=if(m.kind!=2)null else FloatArray(size*size).also{grid->
+        val count=previous?.m?.strokes?.size?:0
+        val append=previous?.map!=null&&previous.m.feather==m.feather&&previous.aspect==aspect&&
+            m.strokes.size>=count&&m.strokes.subList(0,count)==previous.m.strokes
+        if(append)previous!!.map!!.copyInto(grid)
+        for(index in (if(append)count else 0) until m.strokes.size){
+            val d=m.strokes[index]
+            val x=d.x*(size-1);val y=d.y*(size-1)
+            val r=d.radius*size;val h=r*aspect
+            for(j in max(0,(y-h).toInt())..min(size-1,(y+h).toInt())){
+                for(i in max(0,(x-r).toInt())..min(size-1,(x+r).toInt())){
+                    val u=(x-i)/r;val v=(y-j)/h
+                    grid[j*size+i]=max(grid[j*size+i],smooth((1-sqrt(u*u+v*v))*100/max(1,m.feather)))
+                }
+            }
+        }
+    }
+    fun at(x:Float,y:Float):Float{
+        val alpha=if(map!=null){
+            val u=x*(size-1);val v=y*(size-1)
+            val i=u.toInt().coerceIn(0,size-2);val j=v.toInt().coerceIn(0,size-2)
+            val k=j*size+i;val a=u-i;val b=v-j
+            (map[k]*(1-a)+map[k+1]*a)*(1-b)+(map[k+size]*(1-a)+map[k+size+1]*a)*b
+        }else{
+            val dx=(x-m.cx)*aspect*100;val dy=(y-m.cy)*100
+            val v=(dy*cs-dx*sn)/m.ry
+            if(m.kind==1)smooth(.5f+v*.5f) else{
+                val u=(dx*cs+dy*sn)/(m.rx*aspect)
+                smooth((1-sqrt(u*u+v*v))*100/max(1,m.feather))
+            }
+        }
+        return if(m.inverse)1-alpha else alpha
+    }
+}

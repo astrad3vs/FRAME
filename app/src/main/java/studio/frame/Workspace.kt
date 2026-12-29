@@ -97,6 +97,7 @@ fun Main.dial(title:String,at:Int,lo:Int,hi:Int,format:(Int)->String={it.toStrin
 
 fun Main.geometry(base:Bitmap,brush:Boolean){
     val before=grade
+    if(!brush&&before.masks.isNotEmpty())toast("Applying a new crop clears local masks. Undo to restore.")
     var frame=before.framing
     var marks=before.spots
     var radius=.018f
@@ -117,7 +118,7 @@ fun Main.geometry(base:Bitmap,brush:Boolean){
         slot(button("Cancel"){review()},48)
         slot(label(if(brush)"Remove" else "Crop",18),48)
         slot(button("Apply",true){
-            grade=before.copy(framing=frame,spots=if(frame==before.framing)marks else emptyList())
+            grade=before.copy(framing=frame,masks=if(frame==before.framing)before.masks else emptyList(),spots=if(frame==before.framing)marks else emptyList())
             remember(before);editMode=2;review()
         },48)
     },56)
@@ -178,6 +179,7 @@ fun Main.geometry(base:Bitmap,brush:Boolean){
 
 fun Grade.describeChange(old:Grade):String=when{
     framing!=old.framing->"Crop & perspective"
+    masks!=old.masks->"Local masks"
     spots!=old.spots->"Spot removal"
     woodland!=old.woodland->"Woodland  $woodland%"
     stock!=old.stock||mix!=old.mix->stocks[stock]
@@ -190,7 +192,7 @@ fun Grade.serializeEdit():String{
     val a=lighting
     return listOf(packed(),listOf(f.aspect,f.rotation,f.vertical,f.horizontal,f.zoom,f.x,f.y).joinToString(","),
         spots.joinToString(","){"${it.x},${it.y},${it.radius}"},
-        if(a==null)"" else listOf(a.cx,a.cy,a.radius,a.lift,a.background,a.top,a.bottom,a.focusTone).joinToString(","),woodland.toString()).joinToString("|")
+        if(a==null)"" else listOf(a.cx,a.cy,a.radius,a.lift,a.background,a.top,a.bottom,a.focusTone).joinToString(","),woodland.toString(),masks.joinToString(";"){it.encode()}).joinToString("|")
 }
 fun readEdit(text:String):Grade{
     val parts=text.split("|")
@@ -199,7 +201,8 @@ fun readEdit(text:String):Grade{
     val f=numbers(1);val l=numbers(3)
     return Grade(a.take(61),a[61],a[62],a[63],a[64],a[65],a[66],
         if(l.isEmpty())null else LightMap(l[0],l[1],l[2],l[3],l[4],l[5],l[6],l[7]),
-        Framing(f[0],f[1],f[2],f[3],f[4],f[5],f[6]),numbers(2).chunked(3).map{Dab(it[0],it[1],it[2])},parts.getOrNull(4)?.toIntOrNull()?.coerceIn(0,100)?:0)
+        Framing(f[0],f[1],f[2],f[3],f[4],f[5],f[6]),numbers(2).chunked(3).map{Dab(it[0],it[1],it[2])},parts.getOrNull(4)?.toIntOrNull()?.coerceIn(0,100)?:0,
+        parts.getOrNull(5).orEmpty().split(";").filter{it.isNotBlank()}.map{Mask.decode(it)})
 }
 
 fun Main.pro(l:Lens,changed:()->Unit){

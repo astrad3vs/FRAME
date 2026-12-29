@@ -38,6 +38,9 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
     var iso=0
     var nanos=0L
     var distance=-1f
+    var minimum=1f
+    var flashAvailable=false
+    var torch=false
     var maximum=1f
     var mega=0f
     var zoom=1f
@@ -50,7 +53,9 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             p.set(CaptureRequest.SENSOR_EXPOSURE_TIME,nanos)
             p.set(CaptureRequest.SENSOR_SENSITIVITY,iso)
         }else if(compensation!=null)p.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev)
-        crop?.let{p.set(CaptureRequest.SCALER_CROP_REGION,it)}
+        if(torch)p.set(CaptureRequest.FLASH_MODE,CaptureRequest.FLASH_MODE_TORCH)
+        if(Build.VERSION.SDK_INT>=30&&zoom<1f)p.set(CaptureRequest.CONTROL_ZOOM_RATIO,zoom)
+        else crop?.let{p.set(CaptureRequest.SCALER_CROP_REGION,it)}
         spot?.let {
             val zone=arrayOf(android.hardware.camera2.params.MeteringRectangle(it,900))
             if(canFocus)p.set(CaptureRequest.CONTROL_AF_REGIONS,zone)
@@ -69,9 +74,9 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             180->1-u to 1-y
             else->u to y
         }
-        zoom=z.coerceIn(1f,maximum)
-        val w=(full.width()/zoom).toInt()/2*2
-        val h=(full.height()/zoom).toInt()/2*2
+        zoom=z.coerceIn(minimum,maximum)
+        val w=(full.width()/maxOf(zoom,1f)).toInt()/2*2
+        val h=(full.height()/maxOf(zoom,1f)).toInt()/2*2
         val cx=if(freeform&&offset)nx else .5f
         val cy=if(freeform&&offset)ny else .5f
         val left=(full.left+cx*full.width()-w/2).toInt().coerceIn(full.left,full.right-w)
@@ -114,6 +119,8 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             canFocus=(info[CameraCharacteristics.CONTROL_MAX_REGIONS_AF]?:0)>0
             canMeter=(info[CameraCharacteristics.CONTROL_MAX_REGIONS_AE]?:0)>0
             freeform=info[CameraCharacteristics.SCALER_CROPPING_TYPE]==CameraCharacteristics.SCALER_CROPPING_TYPE_FREEFORM
+            flashAvailable=info[CameraCharacteristics.FLASH_INFO_AVAILABLE]==true
+            if(Build.VERSION.SDK_INT>=30)minimum=info[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]?.lower?.coerceIn(.1f,1f)?:1f
             maximum=(info[CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM]?:1f).coerceIn(1f,4f)
             val modes=info[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES] ?: intArrayOf()
             af=if(4 in modes) 4 else 0

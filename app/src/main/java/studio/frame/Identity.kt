@@ -55,3 +55,36 @@ class HorizonArt(ctx:Context):View(ctx){
         c.restore()
     }
 }
+
+// Layered ridgelines are drawn at screen resolution, including on first offline launch.
+class Dawn(ctx:Context):View(ctx){
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c:Canvas){
+        val w=width.toFloat();val h=height.toFloat()
+        if(w*h==0f)return
+        val p=paint
+        p.shader=LinearGradient(0f,0f,0f,h,intArrayOf(0xff172539.toInt(),0xffa27373.toInt(),0xfff8ad66.toInt(),0xff482f34.toInt()),floatArrayOf(0f,.32f,.58f,1f),Shader.TileMode.CLAMP)
+        c.drawPaint(p)
+        p.shader=RadialGradient(w*.71f,h*.43f,w*.51f,0xffffbe76.toInt(),0x00ff9955,Shader.TileMode.CLAMP)
+        c.drawPaint(p);p.shader=null
+        p.color=0xffffedbc.toInt();c.drawCircle(w*.71f,h*.43f,w*.093f,p)
+        val rng=java.util.Random(17)
+        for(i in 0..6){
+            val path=Path();path.moveTo(0f,h)
+            val phase=i*2.36f
+            var noise=0f
+            for(j in 0..800){
+                val t=j/800f
+                noise=noise*.91f+(rng.nextFloat()-.5f)*.008f
+                val ridge=.46f+i*.066f+sin(4*t+phase)*.107f+.042f*cos(12*t+i)+.012f*sin(39*t+i)+noise
+                path.lineTo(w*t,h*ridge)
+            }
+            path.lineTo(w,h);path.close()
+            val col=intArrayOf(0xffbb7062.toInt(),0xff91505a.toInt(),0xff633f4c.toInt(),0xff483143.toInt(),0xff282535.toInt(),0xff1b1b24.toInt(),0xff0c0c0b.toInt())[i]
+            p.shader=LinearGradient(0f,h*(.33f+i*.066f),0f,h*(.67f+i*.066f),col,if(i<4)0xffd79772.toInt() else INK,Shader.TileMode.CLAMP)
+            c.drawPath(path,p)
+        }
+        p.shader=LinearGradient(0f,.65f*h,0f,h,0x000c0c0b,0xff0c0c0b.toInt(),Shader.TileMode.CLAMP)
+        c.drawPaint(p);p.shader=null
+    }
+}

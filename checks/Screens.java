@@ -61,7 +61,11 @@ public class Screens {
             public Uri insert(Uri u,ContentValues v){if(!v.containsKey(android.provider.MediaStore.MediaColumns.DISPLAY_NAME))throw new AssertionError("Missing filename");return Uri.withAppendedPath(u,"123");}
             public int update(Uri u,ContentValues v,String s,String[] args){return 1;}
             public int delete(Uri u,String s,String[] args){return 1;}
-            public Cursor query(Uri u,String[]p,String s,String[]args,String sort){return null;}
+            public Cursor query(Uri u,String[]p,String s,String[]args,String sort){
+                MatrixCursor items=new MatrixCursor(new String[]{"_id","date_added"});
+                items.addRow(new Object[]{123,1700000000L});
+                return items;
+            }
             public String getType(Uri u){return "image/jpeg";}
             public ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException{
                 return ParcelFileDescriptor.open(out,ParcelFileDescriptor.MODE_CREATE|ParcelFileDescriptor.MODE_WRITE_ONLY|ParcelFileDescriptor.MODE_TRUNCATE);
@@ -73,12 +77,23 @@ public class Screens {
         Shadows.shadowOf(m.getContentResolver()).registerOutputStream(target,new FileOutputStream(out));
         System.out.println("decoded "+m.decode(m.getOriginal(),3000000).getWidth());
         m.getPrefs().edit().putBoolean("learning",true).apply();
+        m.setGrade(WorkspaceKt.readEdit(new Grade().packed()+"|0,0,0,0,1,0.5,0.5|||0|0,0.5,0.5,30,30,0,50,-100,0,0,0"));
         m.save(true);
         for(int tick=0;tick<100&&m.getBusy();tick++){Thread.sleep(60);settle();}
         System.out.println("status "+org.robolectric.shadows.ShadowToast.getTextOfLatestToast()+" "+out.length());
         Bitmap saved=BitmapFactory.decodeFile(out.getPath());
         if(saved==null||saved.getWidth()!=m.getPreview().getWidth())throw new AssertionError("JPEG export missing");
         System.out.println("JPEG export size "+saved.getWidth()+"x"+saved.getHeight());
+        int centre=Color.green(saved.getPixel(256,300));
+        int original=Color.green(m.getPreview().getPixel(256,300));
+        if(Math.abs(centre-original*.5)>14)throw new AssertionError("masked JPEG");
+        RollKt.roll(m);settle();m.getWorker().submit(()->{}).get();settle();
+        var roll=m.getWindow().getDecorView();
+        tree(roll).stream().filter(v->"Favourite".equals(v.getContentDescription())).findFirst().get().performClick();
+        settle();
+        tree(roll).stream().filter(v->v instanceof TextView&&"Grid".contentEquals(((TextView)v).getText())).findFirst().get().performClick();
+        settle();
+        if(tree(roll).stream().noneMatch(v->v instanceof GridView))throw new AssertionError("grid");
         c.pause().stop().destroy();
     }
 }

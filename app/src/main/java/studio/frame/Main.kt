@@ -89,7 +89,7 @@ class Main:Activity(),SensorEventListener {
     private fun refreshAuto(){
         autoValues=if(learning)taste().predict(scene,neutralAuto) else neutralAuto
     }
-    private fun picker(){
+    fun picker(){
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
             type="image/*";addCategory(Intent.CATEGORY_OPENABLE)
         },23)
@@ -103,6 +103,9 @@ class Main:Activity(),SensorEventListener {
         }
         if(request!=23||result!=RESULT_OK)return
         val uri=data?.data?:return
+        loadImage(uri)
+    }
+    fun loadImage(uri:android.net.Uri){
         if(uri.scheme!="content")return
         page="decoding";busy=true
         root("decoding").slot(label("Opening photo…"),0,1f)
@@ -190,7 +193,7 @@ One private draft containing the source image and latest edit is saved automatic
 
 Camera access is optional. Revoke it in Android settings. Your chosen file provider may sync files separately. Exported images remain until you delete them. Original exports may include metadata.
 
-Settings, saved looks and optional personalised Auto adjustments stay locally until cleared. Clear learned adjustments in Editor options. Clear app storage or uninstall to remove all local settings. This does not remove exported photos.
+Settings, favourites, saved looks and optional personalised Auto adjustments stay locally until cleared. Clear learned adjustments in Editor options. Clear app storage or uninstall to remove all local settings. This does not remove exported photos.
 
 Privacy questions can go to github.com/astrad3vs/FRAME/issues. This is public. Do not post private information or photos."""
             else """FRAME by astrad3vs · 29 December 2026
@@ -216,27 +219,32 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     private fun welcome(){
         val locked=prefs.getBoolean("deviceLogin",false)
         val root=root("welcome")
-        val card=row(true).apply{setPadding(dp(18),dp(26),dp(18),dp(18))}
-        root.slot(ScrollView(this).apply{addView(card)},0,1f)
-        card.slot(row().apply{
-            addView(Badge(this@Main,"mark"),dp(40),dp(40))
-            slot(label("FRAME",18,WHITE,true).apply{letterSpacing=.17f},48)
-        },56)
-        card.slot(HorizonArt(this),148)
-        card.slot(label(if(locked)"Welcome back" else "Find your light.",33,WHITE,true),84)
-        card.slot(label("Shoot and edit offline. Your photos stay on this device.",16,sand,true),60)
-        card.slot(View(this).apply{setBackgroundColor(0xff373b40.toInt())},1)
-        card.slot(label("Unlock FRAME with your screen lock each time you open it. No cloud account needed.",14,sand,true),76)
+        root.setPadding(0,0,0,0)
+        val content=row(true)
+        root.slot(ScrollView(this).apply{isFillViewport=true;addView(content)},0,1f)
+        val hero=FrameLayout(this)
+        hero.addView(Dawn(this).apply{
+            scaleX=1.08f;scaleY=1.08f
+            animate().scaleX(1f).scaleY(1f).setDuration(1200).start()
+        })
+        hero.addView(row().apply{
+            addView(Badge(this@Main,"mark").apply{background=surface(ink,14)},dp(50),dp(50))
+            addView(label("FRAME",20,WHITE).apply{letterSpacing=.16f},dp(112),dp(54))
+        },FrameLayout.LayoutParams(-2,-2,Gravity.START or Gravity.BOTTOM).apply{
+            leftMargin=dp(24);bottomMargin=dp(10)
+        })
+        content.slot(hero,260,1f)
+        val card=row(true).apply{setPadding(dp(24),0,dp(24),dp(16))}
+        content.addView(card,-1,-2)
+        card.slot(label(if(locked)"Welcome back" else "Find your light.",35,WHITE,true),62)
+        card.slot(label(if(locked)"Use your screen lock to open FRAME." else "Shoot and edit offline. Sign in to require your screen lock at launch, or continue as a guest.",15,sand,true),76)
         val agree=CheckBox(this).apply{
             buttonTintList=android.content.res.ColorStateList.valueOf(MINT);minHeight=dp(48)
             text="I agree to the terms and have read the privacy policy."
             setTextColor(WHITE);textSize=14f
         }
         if(!locked)card.addView(agree,-1,-2)
-        card.slot(row().apply{
-            slot(button("Terms of use"){policy(false)}.apply{textSize=14f;setTextColor(MINT)},48)
-            slot(button("Privacy policy"){policy(true)}.apply{textSize=14f;setTextColor(MINT)},48)
-        },60)
+        card.slot(View(this),14)
         fun accepted()=if(locked||agree.isChecked)true else{toast("Review and accept the terms first.");false}
         card.slot(button("Sign in with device",true){
             if(accepted()){
@@ -246,7 +254,16 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 else startActivityForResult(intent,72)
             }
         }.apply{background=pill(MINT)},54)
-        if(!locked)card.slot(button("Continue as guest"){if(accepted())enterStudio(false)},58)
+        card.slot(View(this),12)
+        if(!locked)card.slot(button("Continue as guest"){if(accepted())enterStudio(false)}.apply{
+            background=pill(ink).apply{setStroke(dp(1),0xff696660.toInt())}
+        },54)
+        card.slot(row().apply{
+            slot(button("Terms of use"){policy(false)}.apply{textSize=14f;setTextColor(MINT)},48)
+            slot(button("Privacy policy"){policy(true)}.apply{textSize=14f;setTextColor(MINT)},48)
+        },60)
+        card.translationY=dp(14).toFloat();card.alpha=0f
+        card.animate().translationY(0f).alpha(1f).setDuration(350).start()
     }
     fun toast(msg:String)=Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
     fun release(){
@@ -279,8 +296,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     override fun onDestroy(){generation++;worker.execute{detector?.close();model?.close()};worker.shutdown();super.onDestroy()}
     override fun onBackPressed(){
         if(!busy)when{
-            page=="geometry"->review()
-            page=="settings"->live()
+            page=="geometry"||page=="masks"->review()
+            page=="settings"||page=="roll"->live()
             page=="review"->leave()
             tutorial->endTour()
             else->finish()
@@ -339,17 +356,24 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         overlay.addView(card,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         appear(card)
     }
+    fun collapseCrop(){
+        zoomAnimation?.cancel()
+        finder.expanded=false;finder.scanStart=0
+        lens?.view?.setTransform(null)
+        finder.invalidate();updateZoom()
+    }
     fun reset(){
+        collapseCrop()
         zoomAnimation?.cancel()
         director=Director();locked=false;tap=null
         finder.proposal=null;finder.locked=false;finder.guiding=guide&&!scouting;finder.point=null;finder.invalidate()
         if(lens?.ready==true)lens?.aim(1f)
         updateZoom()
-        tip.text=if(guide)"Looking for a subject…" else "Tap to focus  ·  Pinch to zoom"
+        tip.text=if(scouting)"Finding a shot…" else if(guide)"Looking for a subject…" else "Tap to focus  ·  Pinch to zoom"
     }
     fun updateZoom(){
         val z=lens?.zoom?:1f
-        zoomLabel.text=if(z<=1.01f)"1×" else java.lang.String.format(java.util.Locale.US,"%.2f×  ↺",z)
+        zoomLabel.text=if(z in .99f..1.01f)"1×" else java.lang.String.format(java.util.Locale.US,"%.2f×  ↺",z)
     }
     fun live(){
         generation++;pendingDrag=null;original=null;preview=null;latest=null;latestGrade=null
@@ -413,6 +437,13 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 finder.level=!finder.level;finder.invalidate();prefs.edit().putBoolean("level",finder.level).apply();quickRow()
             }
             val l=lens
+            if(l?.flashAvailable==true){
+                quick.addView(badge("torch",if(l.torch)"Turn light off" else "Turn light on",l.torch){
+                    l.torch=!l.torch
+                    if(!l.aim(l.zoom)){l.torch=!l.torch;toast("Light unavailable")}
+                    quickRow()
+                },dp(48),dp(48))
+            }
             if(l!=null&&(l.near>0||l.isoRange!=null&&l.timeRange!=null))
                 key("Pro",l.iso>0||l.distance>=0){pro(l){quickRow()}}
         }
@@ -483,11 +514,23 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         zoomLabel=label("1×",15,MINT).apply{setOnClickListener{reset()};contentDescription="Reset zoom and guidance"}
         val zoomRow=row()
         zoomRow.background=pill(0xc0191a1c.toInt())
+        val wide=button("Wide"){
+            val l=lens?:return@button
+            if(!l.ready)return@button
+            reset()
+            if(l.aim(l.minimum)){
+                updateZoom()
+                if(!scouting)locked=true
+                tip.text=if(scouting)"Finding a wide shot…" else "Wide angle  ·  Tap zoom to reset"
+            }else toast("Wide angle unavailable")
+        }.apply{textSize=14f;visibility=View.GONE}
+        zoomRow.addView(wide,dp(52),dp(48))
         zoomRow.addView(zoomLabel,dp(74),dp(48))
         val shortcuts=listOf(1.5f,2f,3f).map{z->
             button(if(z==1.5f)"1.5×" else z.toInt().toString()+"×"){
                 val l=lens?:return@button
                 if(scouting&&l.ready){
+                    collapseCrop()
                     val previous=finder.proposal
                     val cx=previous?.let{it.left+it.scale*W/2}?:W*.5f
                     val cy=previous?.let{it.top+it.scale*H/2}?:H*.5f
@@ -495,7 +538,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     director=Director();locked=true
                     finder.proposal=Crop((cx-W*scale/2).roundToInt().coerceIn(0,(W*(1-scale)).toInt()),
                         (cy-H*scale/2).roundToInt().coerceIn(0,(H*(1-scale)).toInt()),0f,scale)
-                    finder.invalidate();tip.text="Manual crop   ·   Drag to reframe"
+                    finder.invalidate();tip.text="Manual crop   ·   Drag or tap frame to zoom"
                     return@button
                 }
                 if(l.ready&&z<=l.maximum){
@@ -527,7 +570,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 if(tutorial){tutorial=false;overlay.removeAllViews();prefs.edit().putBoolean("tour2",true).apply()}
                 zoomAnimation?.cancel()
                 tip.text="Capturing…";lens?.shoot()
-                finder.animate().alpha(.18f).setDuration(70).withEndAction{finder.alpha=1f}.start()
+                val flash=View(this).apply{setBackgroundColor(WHITE);alpha=.82f}
+                holder.addView(flash)
+                flash.animate().alpha(0f).setDuration(190).withEndAction{holder.removeView(flash)}.start()
             }else if(lens==null)live()
         }
         val shutter=badge("shutter","Take photograph"){
@@ -545,7 +590,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         r.slot(row().apply{
             slot(FrameLayout(this@Main).apply{
-                addView(badge("gallery","Edit a photo"){picker()},FrameLayout.LayoutParams(dp(50),dp(50),Gravity.CENTER))
+                addView(badge("gallery","Edit a photo"){roll()},FrameLayout.LayoutParams(dp(50),dp(50),Gravity.CENTER))
             },74)
             slot(shutter,84)
             slot(FrameLayout(this@Main).apply{
@@ -562,12 +607,22 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         holder.post{
             if(page!="live"||!active||!holder.isAttachedToWindow||local!==finder)return@post
             val w=min(holder.width,holder.height*3/4)
-            for(child in listOf(v,local))holder.addView(child,FrameLayout.LayoutParams(w,w*4/3,Gravity.CENTER))
+            val viewport=FrameLayout(this).apply{
+                outlineProvider=object:ViewOutlineProvider(){
+                    override fun getOutline(view:View,o:Outline){o.setRoundRect(0,0,view.width,view.height,dp(18).toFloat())}
+                }
+                clipToOutline=true;addView(v);addView(local)
+            }
+            holder.addView(viewport,FrameLayout.LayoutParams(w,w*4/3,Gravity.CENTER))
             holder.addView(zoomRow,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply{bottomMargin=dp(12)})
             holder.addView(overlay,FrameLayout.LayoutParams(-1,-1))
             val l=Lens(v,front,{message->
                 if(message.isEmpty()){
                     shortcuts.forEachIndexed{i,b->if(scouting||(lens?.maximum?:1f)>=listOf(1.5f,2f,3f)[i])b.visibility=View.VISIBLE}
+                    lens?.minimum?.takeIf{it<.99f}?.let{
+                        wide.text=java.lang.String.format(java.util.Locale.US,"%.1f×",it)
+                        wide.visibility=View.VISIBLE
+                    }
                     quickRow();reset();firstHint();watch(v)
                     if(!prefs.getBoolean("tour2",false))tour()
                 }else{tip.text=message;lens=null}
@@ -618,7 +673,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     slider.postDelayed({if(!slider.isPressed)box.removeView(slider)},5000)
                 }
                 finder.point=selected;finder.invalidate()
-                if(guide&&l.zoom<=1.01f){
+                if(guide&&l.zoom in .99f..1.01f){
                     locked=false;finder.locked=false;director=Director();tap=selected
                     tip.text="Move your choice to the centre"
                 }else{
@@ -631,9 +686,16 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         })
         var sx=0f;var sy=0f;var multi=false;var manual:Crop?=null
         v.setOnTouchListener{_,event->
+            if(scouting&&finder.expanded){
+                if(event.actionMasked==MotionEvent.ACTION_UP){collapseCrop();tip.text="Drag to move  ·  Tap to reframe"}
+                return@setOnTouchListener true
+            }
             if(event.actionMasked==0){sx=event.x;sy=event.y;multi=false
-                manual=finder.proposal?.takeIf{scouting&&it.scale!=.7f&&sx/v.width in it.left.toFloat()/W..it.left.toFloat()/W+it.scale&&sy/v.height in it.top.toFloat()/H..it.top.toFloat()/H+it.scale}}
+                manual=finder.proposal?.takeIf{scouting&&!tutorial&&sx/v.width in it.left.toFloat()/W..it.left.toFloat()/W+it.scale&&sy/v.height in it.top.toFloat()/H..it.top.toFloat()/H+it.scale}}
             manual?.let{crop->
+                if(event.actionMasked==1&&hypot(event.x-sx,event.y-sy)<dp(8)){
+                    manual=null;expandCrop(v,crop);return@setOnTouchListener true
+                }
                 finder.proposal=crop.copy(
                     left=(crop.left+W*(event.x-sx)/v.width).roundToInt().coerceIn(0,(W*(1-crop.scale)).toInt()),
                     top=(crop.top+H*(event.y-sy)/v.height).roundToInt().coerceIn(0,(H*(1-crop.scale)).toInt()))
@@ -662,6 +724,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     val ticket=director
                     val input=v.getBitmap(360,480)
                     if(input==null){v.postDelayed(this,200);return}
+                    val started=SystemClock.uptimeMillis()
+                    view.scanStart=started;view.invalidate()
                     tip.text="Scout   ·   Comparing compositions…"
                     worker.execute{
                         val small=Bitmap.createScaledBitmap(input,W,H,true)
@@ -669,15 +733,15 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                         small.recycle()
                         val candidate=Scout.choose(p){c->score{it.rate(input,Spot(c.left+42,c.top+56),1f/.7f)}}
                         input.recycle()
-                        runOnUiThread{
+                        v.postDelayed({
                             if(lens===l&&active){
                                 if(scouting&&ticket===director&&!tutorial&&l.ready&&!locked){
-                                    locked=true;view.proposal=candidate;view.invalidate()
-                                    tip.text=if(candidate==null)"No clear crop   ·   Rescan or shoot full" else "Gold frame will be saved   ·   Tap to rescan"
+                                    locked=true;view.scanStart=0;view.proposal=candidate;view.invalidate()
+                                    tip.text=if(candidate==null)"No clear crop   ·   Rescan or shoot full" else "Found a shot   ·   Drag or tap frame to zoom"
                                 }
                                 v.postDelayed(this,180)
                             }
-                        }
+                        },(850L-(SystemClock.uptimeMillis()-started)).coerceAtLeast(0L))
                     }
                     return
                 }
@@ -828,7 +892,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     busy=false
                     if(out!=null){
                         original=data;preview=out.first;refreshAuto();autoSummary=out.second;helpNotes=out.third;undo.clear();redo.clear();group=0;band=0
-                        grade=restoring?:capturedLook;restoring=null;persist();mode=0;wheel=1;editMode=0;review()
+                        grade=restoring?:capturedLook;restoring=null;persist();mode=0;wheel=1;editMode=0;review(!fromGallery)
                     }else{restoring=null;toast("Couldn’t open this photo.");if(active)live() else page="live"}
                 }
             }
@@ -845,7 +909,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         to.add(grade);grade=from.removeAt(from.lastIndex);persist();editMode=2;review()
     }
     // Full size export uses the same grade as the preview with bounded scratch memory.
-    private fun applyGrade(img:Bitmap,g:Grade):Bitmap{
+    fun applyGrade(img:Bitmap,g:Grade):Bitmap{
         val w=img.width;val h=img.height
         val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
         val field=if(g.woodland>0){
@@ -892,7 +956,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }
         },delay)
     }
-    private fun Grade.recipe()=copy(framing=Framing(),spots=emptyList(),lighting=null)
+    private fun Grade.recipe()=copy(framing=Framing(),spots=emptyList(),masks=emptyList(),lighting=null)
     private fun recipes():Map<String,Grade>{
         fun style(vararg values:Pair<Int,Int>)=values.fold(Grade()){g,(i,n)->g.adjusted(i,n)}
         val list=linkedMapOf("Normal" to Grade(),
@@ -975,7 +1039,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                         camera.setLayerPaint(monitor(cameraStock,cameraMix));refresh()
                     }else{
                         val old=grade
-                        grade=g.copy(framing=old.framing,spots=old.spots)
+                        grade=g.copy(framing=old.framing,spots=old.spots,masks=old.masks)
                         remember(old);mode=0;editMode=2;review()
                     }
                 }
@@ -1000,7 +1064,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                             val n=when(a.size){67->61;58->52;else->a.size}
                             val v=a.take(n)+List(61-n){0}
                             val old=grade
-                            grade=(if(a.size>n)Grade(v,a[n],a[n+1],a[n+2],a[n+3],a[n+4],a[n+5]) else Grade(v)).copy(framing=old.framing,spots=old.spots)
+                            grade=(if(a.size>n)Grade(v,a[n],a[n+1],a[n+2],a[n+3],a[n+4],a[n+5]) else Grade(v)).copy(framing=old.framing,spots=old.spots,masks=old.masks)
                             detail.dismiss();remember(old);editMode=2;review()
                         },52)
                         val box=EditText(this@Main).apply{hint="Look name";setSingleLine();if(saved!=null)setText(name)}
@@ -1042,7 +1106,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                         val out=java.io.DataOutputStream(stream)
                         out.writeInt(rot);out.writeBoolean(mirror);out.writeBoolean(imp)
                         out.writeInt(crop?.left?:-1);out.writeInt(crop?.top?:-1)
-                        out.writeFloat(crop?.scale?:1f);out.writeUTF(g);out.writeInt(bytes.size);out.write(bytes);out.flush()
+                        out.writeFloat(crop?.scale?:1f);out.writeUTF("")
+                        val payload=g.toByteArray()
+                        out.writeInt(payload.size);out.write(payload);out.writeInt(bytes.size);out.write(bytes);out.flush()
                         draftFile.finishWrite(stream)
                     }catch(e:Throwable){draftFile.failWrite(stream);throw e}
                     draftBase=java.lang.ref.WeakReference(bytes);draftHash=bytes.contentHashCode()
@@ -1061,7 +1127,10 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             runCatching{
                 java.io.DataInputStream(draftFile.openRead()).use{input->
                     val rot=input.readInt();val mirror=input.readBoolean();val imp=input.readBoolean()
-                    val x=input.readInt();val y=input.readInt();val scale=input.readFloat();val initial=input.readUTF()
+                    val x=input.readInt();val y=input.readInt();val scale=input.readFloat();val initial=input.readUTF().ifEmpty{
+                        val payload=ByteArray(input.readInt().also{require(it in 1..16000000)})
+                        input.readFully(payload);String(payload,Charsets.UTF_8)
+                    }
                     val data=ByteArray(input.readInt().also{require(it in 1..64000000)})
                     input.readFully(data)
                     val edit=readEdit(if(prefs.getInt("draftKey",0)==data.contentHashCode())prefs.getString("lastGrade",initial)!! else initial)
@@ -1121,14 +1190,15 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             fun action(title:String,f:()->Unit){
                 slot(entry(title){dlg.dismiss();f()},52);slot(View(this@Main),4)
             }
+            action("Masks"){maskStudio()}
             action("Edit history"){history()}
             action("Crop & perspective"){geometry(preview!!,false)}
             action("Spot removal"){geometry(reframe(preview!!,grade.framing),true)}
-            action("Copy edits"){prefs.edit().putString("copied",grade.copy(lighting=null,spots=emptyList(),framing=Framing(),power=0).serializeEdit()).apply();toast("Colour and film copied")}
+            action("Copy edits"){prefs.edit().putString("copied",grade.copy(lighting=null,spots=emptyList(),masks=emptyList(),framing=Framing(),power=0).serializeEdit()).apply();toast("Colour and film copied")}
             action("Paste edits"){
                 val saved=prefs.getString("copied",null)
                 if(saved==null)toast("Copy edits first") else{
-                    val old=grade;grade=readEdit(saved).copy(framing=old.framing,spots=old.spots)
+                    val old=grade;grade=readEdit(saved).copy(framing=old.framing,spots=old.spots,masks=old.masks)
                     remember(old);editMode=2;review()
                 }
             }
@@ -1173,7 +1243,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     }
     private var originalSaved=false
     private var savedGrade:Grade?=null
-    fun review(){
+    fun review()=review(false)
+    private fun review(reveal:Boolean){
         val base=reframe(preview?:return,grade.framing)
         if(latestGrade?.framing!=grade.framing){latest=null;latestGrade=null}
         val r=root("review")
@@ -1214,6 +1285,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             hist.contentDescription="Edited image histogram"
             r.slot(hist,61)
         }
+        if(reveal){
+            pane.scaleX=.92f;pane.scaleY=.92f
+            pane.animate().scaleX(1f).scaleY(1f).setDuration(360).start()
+            pane.sweep()
+        }
         render(image,base,hist)
         val hint="Hold for original"
         val status=label(if(editMode==1)autoSummary else hint,13,sand).apply{
@@ -1231,6 +1307,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 if(selectedTab){background=pill(CHOSEN);typeface=Typeface.DEFAULT_BOLD}
             },48)
         }
+        navigation.slot(button("Masks"){maskStudio()}.apply{textSize=13f},48)
         navigation.slot(button("Presets"){presets()}.apply{textSize=13f},48)
         val helpButton=button("Help"){
             if(!busy){
@@ -1242,7 +1319,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     slot(button("Apply Auto",true){
                         dlg.dismiss()
                         val old=grade
-                        grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots)
+                        grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots,masks=old.masks)
                         remember(old);editMode=1;mode=0;review()
                     },52)
                 }
@@ -1253,7 +1330,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         navigation.setPadding(dp(4),0,dp(4),0)
         r.slot(navigation,52)
         if(mode!=0){
-            special(mode,r,pane,image,hist,base,auto={val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots);remember(old);editMode=1;review()})
+            special(mode,r,pane,image,hist,base,auto={val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots,masks=old.masks);remember(old);editMode=1;review()})
             return
         }
         if(grade.woodland>0){
@@ -1264,7 +1341,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                         grade=old.copy(woodland=n);render(image,base,hist,32)
                     },78)
                     slot(button("Use natural Auto"){
-                        grade=naturalAuto.copy(framing=old.framing,spots=old.spots,stock=old.stock,mix=old.mix)
+                        grade=naturalAuto.copy(framing=old.framing,spots=old.spots,masks=old.masks,stock=old.stock,mix=old.mix)
                         d.dismiss()
                     },50)
                     d.setOnDismissListener{remember(old);editMode=2;review()}
@@ -1272,7 +1349,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }.apply{textSize=14f;setTextColor(MINT)},48)
         }else if(editMode==1)r.slot(status,32)
         val autoButton=button(if(learning)"✦  My Auto" else "✦  Auto"){
-            val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots);remember(old);editMode=1;review()
+            val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots,masks=old.masks);remember(old);editMode=1;review()
         }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(CHOSEN)}
         val tools=row().apply{background=pill(ink)}
         fun item(icon:View,name:String,on:Boolean)=row(true).apply{

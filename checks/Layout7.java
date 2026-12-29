@@ -44,6 +44,15 @@ public class Layout7 {
         m.setCameraGranted(true);m.live();settle();
         View root=m.getWindow().getDecorView();
         shot(root,"Camera14");
+        tap(root,"Scout");settle();
+        var texture=(TextureView)tree(root).stream().filter(v->v instanceof TextureView).findFirst().get();
+        m.getFinder().setProposal(new Crop(18,24,1f,.7f));
+        for(int action:new int[]{0,1})texture.dispatchTouchEvent(MotionEvent.obtain(0,1,action,texture.getWidth()/2f,texture.getHeight()/2f,0));
+        settle();
+        if(!m.getFinder().getExpanded())throw new AssertionError("Scout zoom");
+        tap(root,"Rescan");settle();
+        if(m.getFinder().getExpanded()||m.getFinder().getProposal()!=null)throw new AssertionError("Scout reset");
+        tap(root,"Photo");settle();
         for(String menu:new String[]{"Guides","Film"}){
             tap(root,menu);settle();
             var dlg=org.robolectric.shadows.ShadowDialog.getLatestDialog();
@@ -85,6 +94,20 @@ public class Layout7 {
         tap(root,"Presets");settle();tap(dialog(),"Normal");settle();
         m.setPreview(BitmapFactory.decodeFile("test.jpg"));
         m.setMode(0);m.review();settle();
+        tap(root,"Masks");settle();
+        for(String kind:new String[]{"Radial","Linear","Linear","Brush"}){
+            tap(root,"+ Mask");settle();tap(dialog(),kind);settle();
+            View area=tree(root).stream().filter(v->v.getClass().getSimpleName().equals("MaskCanvas")).findFirst().get();
+            shot(root,"Mask"+kind);
+            for(int i=0;i<3;i++)area.dispatchTouchEvent(MotionEvent.obtain(0,i*10,new int[]{0,2,1}[i],area.getWidth()/2+i*32,area.getHeight()/2+i*12,0));
+            settle();
+        }
+        tap(root,"Invert");settle();tap(root,"Apply");settle();
+        Grade masked=m.getGrade();
+        if(masked.getMasks().size()!=4||masked.getMasks().get(3).getStrokes().isEmpty())throw new AssertionError("layers");
+        if(!masked.equals(WorkspaceKt.readEdit(WorkspaceKt.serializeEdit(masked))))throw new AssertionError("mask restore");
+        tap(root,"Undo");settle();
+        if(!m.getGrade().getMasks().isEmpty())throw new AssertionError("mask undo");
         tap(root,"Help");settle();
         var help=org.robolectric.shadows.ShadowDialog.getLatestDialog();
         if(!help.isShowing())throw new AssertionError("Help");
@@ -153,6 +176,7 @@ public class Layout7 {
         if(m.getGrade().getSpots().isEmpty())throw new AssertionError("paste cleared spots");
         tap(root,"Editor options");settle();tap(dialog(),"Edit history");settle();
         tap(dialog(),"Starting point");settle();
+        tap(root,"Masks");settle();tap(root,"+ Mask");settle();tap(dialog(),"Radial");settle();tap(root,"Apply");settle();
         old=m.getGrade();
         tap(root,"Save");settle();shot(dialog(),"Export11");tap(dialog(),"Done");settle();
         Bitmap dust=Bitmap.createBitmap(120,120,Bitmap.Config.ARGB_8888);
