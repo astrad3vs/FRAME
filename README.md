@@ -1,6 +1,6 @@
 # FRAME v0.9 · Android preview
 
-**[Download previous build 0.8 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.8/FRAME-0.8.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.9 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.9/FRAME-0.9.apk)** · Signed APK · Android 10+
 
 ## Build 11 · Camera and studio
 Swipe between Photo, Director and Scout. Timer cycles through off, 3 and 10 seconds. Grid recalls the last guide. Level works independently. Tap to focus in Photo or Director and slide beside the focus point when exposure compensation is supported. Pro appears on compatible lenses. Setting ISO or shutter switches both to manual until restored.
