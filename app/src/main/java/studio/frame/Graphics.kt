@@ -92,6 +92,7 @@ class Finder(ctx:Context):View(ctx){
     var guiding=true
     var locked=false
     var point:Spot?=null
+    var level=true
     var tilt:Float?=null
     private var px=-1f
     private var py=0f
@@ -104,19 +105,30 @@ class Finder(ctx:Context):View(ctx){
         val target=proposal
         c.save()
         if(target!=null)c.translate(w*target.left/W,h*target.top/H)
-        val size=if(target==null)1f else .7f
+        val size=target?.scale?:1f
         drawGuide(c,w*size,h*size,layoutId,reverse,0x44000000,dp*1.8f,opening.bounds)
         drawGuide(c,w*size,h*size,layoutId,reverse,0xcaffffff.toInt(),dp*.83f,opening.bounds)
         c.restore()
         val cx=w/2;val cy=h/2
+        tilt?.let{t->
+            if(level&&abs(t)<25){
+                c.save();c.translate(cx,cy);c.rotate(-t)
+                p.color=0x99000000.toInt();p.strokeWidth=3*dp
+                c.drawLine(-w*.24f,0f,w*.24f,0f,p)
+                p.color=if(abs(t)<3)MINT else WHITE;p.strokeWidth=1.5f*dp
+                c.drawLine(-w*.24f,0f,w*.24f,0f,p);c.restore()
+            }
+        }
         proposal?.let{crop->
             val x=crop.left*w/W;val y=crop.top*h/H
-            val right=x+w*.7f;val bottom=y+h*.7f
+            val right=x+w*crop.scale;val bottom=y+h*crop.scale
             p.style=Paint.Style.FILL;p.color=0x99000000.toInt()
             c.drawRect(0f,0f,w,y,p);c.drawRect(0f,bottom,w,h,p)
             c.drawRect(0f,y,x,bottom,p);c.drawRect(right,y,w,bottom,p)
             p.style=Paint.Style.STROKE;p.strokeWidth=dp*1.7f;p.color=MINT
-            c.drawRect(x,y,right,bottom,p)
+            c.drawRoundRect(x,y,right,bottom,dp*9,dp*9,p)
+            p.style=Paint.Style.FILL;p.textSize=dp*13;p.color=WHITE
+            c.drawText(java.lang.String.format(java.util.Locale.US,"%.2f× crop",1f/crop.scale),x+dp*8,if(y>dp*22)y-dp*6 else y+dp*18,p)
             return
         }
         // The brackets are anchored to the view. Only a small marker follows the subject.
@@ -127,13 +139,7 @@ class Finder(ctx:Context):View(ctx){
             brackets(c,p,cx,cy,w*.085f)
             p.clearShadowLayer()
         }
-        tilt?.let{t->
-            if(layoutId!=0&&abs(t)<25){
-                c.save();c.translate(cx,cy);c.rotate(-t)
-                p.color=if(abs(t)<3)MINT else WHITE;p.strokeWidth=1.5f*dp
-                c.drawLine(-w*.042f,0f,w*.042f,0f,p);c.restore()
-            }
-        }
+
         val q=point
         if(q==null){px=-1f;return}
         val tx=w*q.x/W;val ty=h*q.y/H

@@ -3,7 +3,7 @@ package studio.frame
 import kotlin.math.*
 
 /** Crop offsets in a 120 by 160 working frame. Each proposal retains 70% per axis. */
-data class Crop(val left:Int,val top:Int,val rating:Float)
+data class Crop(val left:Int,val top:Int,val rating:Float,val scale:Float=.7f)
 object Scout {
     fun rate(p:IntArray,left:Int,top:Int):Float {
         val a=FloatArray(24)

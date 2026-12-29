@@ -93,8 +93,48 @@ public class Layout7 {
         if(hist.getVisibility()!=View.GONE)throw new AssertionError("hide");
         tap(root,"RGB histogram");settle();
         if(hist.getVisibility()!=View.VISIBLE)throw new AssertionError("show");
+        m.setGroup(0);m.setMode(0);m.review();settle();
+        m.setOriginal(java.nio.file.Files.readAllBytes(new File("test.jpg").toPath()));
+        shot(root,"Studio11");
+        var img=(PhotoView)tree(root).stream().filter(v->v instanceof PhotoView).findFirst().get();
+        var old=m.getGrade();
+        for(int i=0;i<3;i++)img.dispatchTouchEvent(MotionEvent.obtain(0,i*10,new int[]{0,2,1}[i],100+i*30,100,0));
+        settle();
+        if(m.getGrade().equals(old))throw new AssertionError("gesture");
+        tap(root,"Editor options");settle();tap(dialog(),"Copy edits");settle();
+        tap(root,"Editor options");settle();tap(dialog(),"Crop & perspective");settle();
+        tap(root,"1:1");settle();shot(root,"Crop11");tap(root,"Apply");settle();
+        if(m.getGrade().getFraming().getAspect()!=1f)throw new AssertionError("crop");
+        tap(root,"Editor options");settle();tap(dialog(),"Spot removal");settle();
+        var paint=tree(root).stream().filter(v->v instanceof ImageView).findFirst().get();
+        paint.dispatchTouchEvent(MotionEvent.obtain(0,0,0,paint.getWidth()/2,paint.getHeight()/2,0));
+        tap(root,"Apply");settle();
+        if(m.getGrade().getSpots().isEmpty())throw new AssertionError("brush");
+        var edits=m.getGrade();
+        if(!edits.equals(WorkspaceKt.readEdit(WorkspaceKt.serializeEdit(edits))))throw new AssertionError("draft");
+        tap(root,"Editor options");settle();tap(dialog(),"Paste edits");settle();
+        if(m.getGrade().getSpots().isEmpty())throw new AssertionError("paste cleared spots");
+        tap(root,"Editor options");settle();tap(dialog(),"Edit history");settle();
+        tap(dialog(),"Starting point");settle();
+        old=m.getGrade();
+        tap(root,"Save");settle();shot(dialog(),"Export11");tap(dialog(),"Done");settle();
+        Bitmap dust=Bitmap.createBitmap(120,120,Bitmap.Config.ARGB_8888);
+        dust.eraseColor(Color.WHITE);dust.setPixel(60,60,Color.BLACK);
+        WorkspaceKt.heal(dust,List.of(new Dab(.5f,.5f,.04f)));
+        if(dust.getPixel(60,60)!=Color.WHITE)throw new AssertionError("dust");
+        var f=new Framing(.75f,6f,.12f,-.1f,1.2f,.4f,.6f);
+        Bitmap cropped=WorkspaceKt.reframe(dust,f);
+        if(Math.abs(cropped.getWidth()/(float)cropped.getHeight()-.75f)>.02f)throw new AssertionError("ratio");
+        m.getWorker().submit(()->{}).get();
+        if(!new File(m.getFilesDir(),"last-frame").exists())throw new AssertionError("draft missing");
+        m.live();settle();tap(root,"Settings and drafts");settle();shot(root,"Settings11");
+        tap(root,"Resume latest draft");
+        for(int i=0;i<150&&m.getBusy();i++){Thread.sleep(60);settle();}
+        settle();
+        if(!m.getPage().equals("review")||!m.getGrade().equals(old))throw new AssertionError("draft recovery "+m.getPage());
         c.pause().stop().destroy();
     }
+    View dialog(){return org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();}
     void tap(View root,String item){
         tree(root).stream().filter(v->item.equals(v.getContentDescription())||v instanceof TextView&&item.equals(((TextView)v).getText().toString())).findFirst().orElseThrow(()->new AssertionError(item)).performClick();
     }

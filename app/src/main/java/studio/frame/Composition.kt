@@ -100,6 +100,7 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
     val cards=row()
     val rail=HorizontalScrollView(this).apply{addView(cards);isHorizontalScrollBarEnabled=false}
     val slider=SeekBar(this)
+    var strength=false
     val count=if(film)stocks.size else guides.size
     val title=label("",18,WHITE,true).apply{typeface=Typeface.DEFAULT_BOLD}
     fun rebuild(){
@@ -107,6 +108,8 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
         title.text=if(film)"Film  /  "+stocks[selected] else "Composition"
         desc.text=if(film)inspirations[selected] else guides[selected].second
         slider.isEnabled=cameraStock!=0
+        (slider.parent as? View)?.visibility=if(strength&&cameraStock!=0)View.VISIBLE else View.GONE
+        if(film&&cameraStock!=0&&!strength)desc.text="Tap the selected film again for strength."
         cards.removeAllViews()
         repeat(count){i->
             val active=selected==i
@@ -123,7 +126,7 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
             card.slot(icon,if(film)85 else 70)
             card.slot(label(name,13,if(active)MINT else WHITE),37)
             card.setOnClickListener{
-                if(film){cameraStock=i;camera.setLayerPaint(monitor(i,cameraMix))}
+                if(film){strength=active&&!strength;cameraStock=i;camera.setLayerPaint(monitor(i,cameraMix))}
                 else finder.layoutId=i
                 refresh();rebuild()
             }
@@ -134,7 +137,7 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
     box.slot(row().apply{
         slot(title,44)
         if(!film)addView(button("Flip"){finder.reverse=!finder.reverse;refresh();rebuild()},dp(54),dp(44))
-        addView(button("Done",true){sheet.dismiss()}.apply{background=pill(MINT);textSize=14f},dp(66),dp(34))
+        addView(button("Done",true){sheet.dismiss()}.apply{background=pill(MINT);textSize=14f},dp(66),dp(48))
     },50)
     box.slot(rail,if(film)130 else 116)
     box.slot(desc,46)

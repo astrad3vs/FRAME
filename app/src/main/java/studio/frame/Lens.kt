@@ -30,12 +30,26 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
     private var denoise=false
     private var crop:Rect?=null
     private var spot:Rect?=null
+    var compensation:android.util.Range<Int>?=null
+    var isoRange:android.util.Range<Int>?=null
+    var timeRange:android.util.Range<Long>?=null
+    var near=0f
+    var ev=0
+    var iso=0
+    var nanos=0L
+    var distance=-1f
     var maximum=1f
     var mega=0f
     var zoom=1f
     val ready get()=session!=null && !closed && !pending
     private fun configure(p:CaptureRequest.Builder){
-        p.set(CaptureRequest.CONTROL_AF_MODE,af)
+        p.set(CaptureRequest.CONTROL_AF_MODE,if(distance>=0)0 else af)
+        if(distance>=0)p.set(CaptureRequest.LENS_FOCUS_DISTANCE,distance)
+        if(iso>0&&nanos>0){
+            p.set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_OFF)
+            p.set(CaptureRequest.SENSOR_EXPOSURE_TIME,nanos)
+            p.set(CaptureRequest.SENSOR_SENSITIVITY,iso)
+        }else if(compensation!=null)p.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev)
         crop?.let{p.set(CaptureRequest.SCALER_CROP_REGION,it)}
         spot?.let {
             val zone=arrayOf(android.hardware.camera2.params.MeteringRectangle(it,900))
@@ -85,6 +99,14 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
                     if(front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
             } ?: return fail()
             val info=manager.getCameraCharacteristics(id)
+            compensation=info[CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE]?.takeIf{it.upper>it.lower}
+            val caps=info[CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES]?:intArrayOf()
+            if(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in caps){
+                isoRange=info[CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE]
+                timeRange=info[CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE]
+            }
+            if(0 in (info[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES]?:intArrayOf()))
+                near=info[CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE]?:0f
             angle=info[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90
             detail=info[CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES]?.contains(CaptureRequest.EDGE_MODE_HIGH_QUALITY)==true
             denoise=info[CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES]?.contains(CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)==true

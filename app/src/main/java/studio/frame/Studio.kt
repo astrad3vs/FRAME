@@ -195,6 +195,8 @@ class ToneCanvas(val main:Main,val wheel:Int,val onEdit:(Grade,Boolean)->Unit):V
 
 class PhotoView(ctx:Context,val original:Bitmap):ImageView(ctx){
     var developed:Bitmap=original
+    var scrub:((Float,Float,Boolean)->Unit)?=null
+    private var sx=0f;private var sy=0f;private var dragging=false;private var multi=false
     private var showing=false
     var compare:(Boolean)->Unit={}
     private val hold=Runnable{showing=true;setImageBitmap(original);compare(true)}
@@ -211,6 +213,15 @@ class PhotoView(ctx:Context,val original:Bitmap):ImageView(ctx){
     fun show(b:Bitmap){developed=b;if(!showing)setImageBitmap(b)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         pinch.onTouchEvent(e)
+        if(e.actionMasked==0){sx=e.rawX;sy=e.rawY;dragging=false;multi=false}
+        if(e.pointerCount>1)multi=true
+        val dx=e.rawX-sx;val dy=e.rawY-sy
+        if(scrub!=null&&!multi&&scaleX==1f&&!showing&&e.actionMasked==2&&hypot(dx,dy)>resources.displayMetrics.density*8){
+            removeCallbacks(hold);dragging=true;scrub?.invoke(dx,dy,false);return true
+        }
+        if(dragging&&e.actionMasked in listOf(1,3,5)){
+            scrub?.invoke(dx,dy,true);dragging=false
+        }
         when(e.actionMasked){
             MotionEvent.ACTION_DOWN->{lastX=e.rawX;lastY=e.rawY;postDelayed(hold,260)}
             MotionEvent.ACTION_POINTER_DOWN->{removeCallbacks(hold);showing=false;show(developed);compare(false)}

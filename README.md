@@ -1,8 +1,19 @@
-# FRAME v0.8 · Android preview
+# FRAME v0.9 · Android preview
 
-**[Download FRAME 0.8 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.8/FRAME-0.8.apk)** · Signed APK · Android 10+
+**[Download previous build 0.8 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.8/FRAME-0.8.apk)** · Signed APK · Android 10+
 
-Build 10 · Choose device sign-in or guest access on first launch. Android verifies your screen lock at each new launch if enabled. Returning from the background does not relock FRAME. This is local access only. Read the [privacy policy](PRIVACY.md) and [terms](TERMS.md).
+## Build 11 · Camera and studio
+Swipe between Photo, Director and Scout. Timer cycles through off, 3 and 10 seconds. Grid recalls the last guide. Level works independently. Tap to focus in Photo or Director and slide beside the focus point when exposure compensation is supported. Pro appears on compatible lenses. Setting ISO or shutter switches both to manual until restored.
+
+In Scout, the bright window is the saved crop. Tap 1.5×, 2× or 3× and drag inside it to recompose. Swipe outside the window to change modes. Tap Rescan to return to automatic framing. These are digital crops. Tap the active film again to change strength.
+
+Drag the editor handle down to hide controls or up to expand. Swipe vertically on the unzoomed image to select a setting and horizontally to adjust it in Light, Colour, Mixer or Detail. Curves and colour wheels retain their own controls. Long-press Undo for history or open the three-dot Studio sheet for history, copy/paste, framing and spot removal. Copy carries colour and film settings across photos. Spot removal blends neighbouring pixels for small blemishes. Changing the crop clears brush marks. Undo restores them.
+
+Save lets you choose maximum, 2560 or 1440 px long edge and JPEG quality. These limits only downsize. Save full original bypasses processing.
+
+Camera → More opens Settings. Autosave keeps one private draft including the photo and latest adjustments. Opening another photo replaces it. Resume or delete it in Settings. Undo history is session-only. Live camera behaviour and device-specific controls need physical device testing.
+
+## Build 10 · Choose device sign-in or guest access on first launch. Android verifies your screen lock at each new launch if enabled. Returning from the background does not relock FRAME. This is local access only. Read the [privacy policy](PRIVACY.md) and [terms](TERMS.md).
 
 In Adjust → Curve, choose RGB, Red, Green or Blue. Drag the three tonal anchors or use the sliders. Reset affects only the selected channel. The graph and renderer use the same cubic Bézier interpolation. Auto compares the original with four candidates using NIMA and penalties for lost detail, low contrast and extreme exposure.
 
@@ -24,7 +35,7 @@ The editor now opens on **Adjust** with all tools visible. **Relight** places a 
 
 ## Scout · experimental camera mode in 0.6
 
-Select **Scout**, aim and hold still. Its gold rectangle marks the suggested crop and stays in place. Tap the preview or Rescan after moving the phone. Take the shot manually. Save the Scout crop or choose **Save full original**. Save twice to keep both. The crop keeps 70% of each axis, about 49% of the decoded pixels, without upscaling. Shooting before the rectangle appears keeps the full photo. A moving subject can leave the frame. Camera-specific preview and JPEG alignment need real device checks.
+Select **Scout**, aim and hold still. Its gold rectangle marks the suggested crop and stays in place. Tap the preview or Rescan after moving the phone. Take the shot manually. Save the Scout crop or choose **Save full original**. Save twice to keep both. The automatic crop keeps 70% of each axis, about 49% of the decoded pixels, without upscaling. Shooting before the rectangle appears keeps the full photo. A moving subject can leave the frame. Camera-specific preview and JPEG alignment need real device checks.
 
 FRAME's own 24 → 16 → 1 neural ranker uses brightness, contrast, saturation, fine edges, colour cast and clipping measured over four regions. The app evaluates a 5 × 5 grid, excluding likely central glare. NIMA reranks up to three finalists including the centre when eligible. Director also uses the small model when comparing recognised objects. Face and tap priorities remain intact.
 
@@ -52,7 +63,7 @@ The second script regenerates CropWeights.kt. Compile checks/CropParity.kt with 
 ## Try it
 
 1. Choose **Director**. The white brackets stay fixed. Pan slowly to bring the small gold dot to the centre. A chevron points towards distant suggestions. If the dot disappears, tap the subject or tap the zoom value to start over. The shutter always stays under your control.
-2. Tap **Auto zoom** to disable automatic cropping. A pinch takes over zoom, **Photo** turns off recommendations and **?** replays the tutorial.
+2. Tap **Auto zoom** to disable automatic cropping. A pinch takes over zoom, **Photo** turns off recommendations and the FRAME mark replays the tutorial.
 3. Capture a photo or use the gallery icon. Tap **Auto** to start with a suggested grade. You can also start directly in the Light panel. Hold the preview to compare with the original, pinch for detail or tap the histogram icon to inspect the RGB distribution.
 4. Tap a tool, then scroll within each panel. Drag a slider, wheel or curve point. Double-tap a slider label to reset it. The arrows undo and redo changes. The three-dot menu has **My looks**, reset and learning controls.
 5. **Save** writes to Pictures/FRAME. For an edited capture choose the original JPEG or an edited copy. To keep both, save twice. An imported image is always exported as a new JPEG. Wait for confirmation before leaving the editor.
@@ -66,7 +77,7 @@ The second script regenerates CropWeights.kt. Compile checks/CropParity.kt with 
 | Grade | Hue, amount and luminance for shadows, midtones and highlights, plus blending and balance |
 | Detail | Sharpening, texture, vignette and grain |
 
-There are 52 values. Hue needs a nonzero tone amount. The look decoder accepts older 46-value recipes, but Android keeps each preview’s settings separate. Three named looks can be saved.
+There are 61 adjustment values. Hue needs a nonzero tone amount. The look decoder accepts older 46-value recipes, but Android keeps each preview’s settings separate. Three named looks can be saved.
 
 ## How recommendations work
 

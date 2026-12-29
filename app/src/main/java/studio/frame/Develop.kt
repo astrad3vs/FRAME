@@ -21,7 +21,7 @@ private val styles=listOf(emptyMap(),
     mapOf(1 to 25,2 to -23,5 to -11,6 to -10,8 to 21,13 to 202,14 to 27,15 to 44,16 to 16,37 to -19,38 to 25,19 to 22),
     mapOf(1 to 38,2 to -19,3 to 10,5 to -18,9 to -100,19 to 28,20 to 33,21 to 42))
 data class Grade(val v:List<Int> = List(labels.size){0},val stock:Int=0,val mix:Int=85,
-    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null){
+    val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null,val framing:Framing=Framing(),val spots:List<Dab> = emptyList()){
     operator fun get(i:Int)=v.getOrElse(i){0}
     fun adjusted(i:Int,n:Int)=copy(v=v.toMutableList().also{it[i]=n.coerceIn(minimum(i),maximum(i))})
     fun resolved():Grade{
@@ -284,3 +284,6 @@ fun defectCost(p:IntArray):Float{
     val spread=sqrt(max(0f,squares.toFloat()/p.size-m*m))
     return (black*1.1f+clipped*1.6f)/p.size+max(0f,abs(m-124)-55)*.004f+max(0f,34-spread)*.004f
 }
+
+data class Framing(val aspect:Float=0f,val rotation:Float=0f,val vertical:Float=0f,val horizontal:Float=0f,val zoom:Float=1f,val x:Float=.5f,val y:Float=.5f)
+data class Dab(val x:Float,val y:Float,val radius:Float)
