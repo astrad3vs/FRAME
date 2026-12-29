@@ -16,9 +16,9 @@ import kotlin.math.*
 
 @Suppress("DEPRECATION")
 class Main:Activity(),SensorEventListener {
-    val ink=0xff0c0d0f.toInt()
+    val ink=0xff0c0c0b.toInt()
     val cream=0xfff3f0e9.toInt()
-    val sand=0xffb5b6be.toInt()
+    val sand=0xffbfbbb2.toInt()
     val prefs by lazy {getSharedPreferences("shoot",0)}
     val sensors by lazy {getSystemService(SENSOR_SERVICE) as SensorManager}
     val worker=Executors.newSingleThreadExecutor()
@@ -139,19 +139,24 @@ class Main:Activity(),SensorEventListener {
     }
     fun label(t:String,size:Int=15,color:Int=cream,left:Boolean=false)=TextView(this).apply{
         text=t;textSize=size.toFloat();setTextColor(color)
+        includeFontPadding=false
+        if(size>=17)typeface=Typeface.create("sans-serif-medium",0)
+        if(size>=24)letterSpacing=-.035f
         gravity=if(left) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
         if(size>=24){ typeface=Typeface.DEFAULT_BOLD;letterSpacing=-.04f }
         if(size<=12)letterSpacing=.14f
     }
     fun pill(color:Int)=GradientDrawable().apply{setColor(color);cornerRadius=dp(32).toFloat()}
     fun button(t:String,solid:Boolean=false,action:()->Unit)=label(t,16,if(solid)ink else cream).apply{
-        if(solid)background=pill(cream)
+        typeface=Typeface.create("sans-serif-medium",0)
+        if(solid)background=pill(MINT)
+        foreground=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x30ffffff),null,pill(WHITE))
         setOnClickListener{if(!busy)action()}
     }
     fun root(name:String):LinearLayout {
         release();page=name
         val r=row(true)
-        r.setBackgroundColor(ink);val inset=dp(if(name=="live")6 else 10);r.setPadding(inset,0,inset,dp(6))
+        r.setBackgroundColor(ink);val inset=dp(if(name=="live"||name=="review")4 else 10);r.setPadding(inset,0,inset,dp(6))
         val frame=FrameLayout(this)
         frame.setBackgroundColor(ink)
         frame.setOnApplyWindowInsetsListener{v,i->
@@ -212,12 +217,17 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val root=root("welcome")
         val card=row(true).apply{setPadding(dp(18),dp(26),dp(18),dp(18))}
         root.slot(ScrollView(this).apply{addView(card)},0,1f)
-        card.slot(label("F R A M E     /     STUDIO",12,MINT,true),52)
+        card.slot(row().apply{
+            addView(Badge(this@Main,"mark"),dp(40),dp(40))
+            slot(label("FRAME",18,WHITE,true).apply{letterSpacing=.17f},48)
+        },56)
+        card.slot(HorizonArt(this),148)
         card.slot(label(if(locked)"Welcome back" else "Find your light.",33,WHITE,true),84)
-        card.slot(label("Camera, colour and guided edits.\nProcessed on this device.",16,sand,true),80)
+        card.slot(label("Shoot and edit offline. Your photos stay on this device.",16,sand,true),60)
         card.slot(View(this).apply{setBackgroundColor(0xff373b40.toInt())},1)
-        card.slot(label("Device sign-in uses Android’s screen lock each time FRAME starts. No cloud account or sync.",14,sand,true),92)
+        card.slot(label("Unlock FRAME with your screen lock each time you open it. No cloud account needed.",14,sand,true),76)
         val agree=CheckBox(this).apply{
+            buttonTintList=android.content.res.ColorStateList.valueOf(MINT);minHeight=dp(48)
             text="I agree to the terms and have read the privacy policy."
             setTextColor(WHITE);textSize=14f
         }
@@ -250,7 +260,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     }
     fun permission(){
         val r=root("live")
-        r.slot(label("FRAME",40),0,1f)
+        r.slot(label("FRAME",24).apply{letterSpacing=.16f},72)
+        r.slot(HorizonArt(this),0,1f)
         r.slot(label("Allow camera access to see live suggestions.\nYour photos stay on this device.",16,sand),100)
         fun ask(){tried=true;requestPermissions(arrayOf(Manifest.permission.CAMERA),1)}
         r.slot(button("Allow camera",true){ask()},52)
@@ -293,8 +304,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
     }
     fun appear(v:View){
-        v.alpha=0f;v.translationY=dp(9).toFloat()
-        v.animate().alpha(1f).translationY(0f).setDuration(260).start()
+        if(!android.animation.ValueAnimator.areAnimatorsEnabled())return
+        v.alpha=.5f;v.translationY=dp(6).toFloat()
+        v.animate().alpha(1f).translationY(0f).setDuration(180).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
     }
     fun endTour(){
         tutorial=false;overlay.removeAllViews()
@@ -346,7 +358,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val mark=badge("mark","FRAME tutorial",true){tour()}
         mark.scaleX=.3f;mark.scaleY=.3f;mark.rotation=-55f
-        mark.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(550).setInterpolator(android.view.animation.OvershootInterpolator()).start()
+        mark.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         val top=row()
         top.addView(mark,dp(48),dp(48))
         top.slot(label("FRAME",17,cream,true).apply{typeface=Typeface.DEFAULT_BOLD;letterSpacing=.15f},48)
@@ -360,7 +372,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         smart.background=pill(0xff202226.toInt());top.addView(smart,dp(86),dp(48))
         val v=TextureView(this)
         v.setLayerPaint(monitor(cameraStock,cameraMix))
-        top.addView(button("More"){settings()}.apply{textSize=14f;contentDescription="Settings and drafts"},dp(58),dp(48))
+        top.addView(badge("settings","Settings and drafts"){settings()},dp(48),dp(48))
         r.slot(top,52)
         val quick=row()
         r.slot(quick,48)
@@ -379,7 +391,13 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         fun quickRow(){
             quick.removeAllViews()
             fun key(t:String,on:Boolean,f:()->Unit){
-                quick.slot(button(t,action=f).apply{textSize=14f;setTextColor(if(on)MINT else sand)},48)
+                val kind=when(t){"Grid"->"grid";"Level"->"level";"Pro"->"settings";else->"timer"}
+                quick.slot(row().apply{
+                    contentDescription=t;isSelected=on
+                    addView(Badge(this@Main,kind).apply{lit=on},dp(32),dp(32))
+                    addView(label(t,13,if(on)MINT else sand),-2,dp(48))
+                    setOnClickListener{if(!busy)f()}
+                },48)
             }
             key(if(timerSeconds==0)"Timer" else "${timerSeconds}s",timerSeconds>0){
                 timerSeconds=when(timerSeconds){0->3;3->10;else->0};quickRow()
@@ -409,7 +427,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         fun menuItem(name:String,value:TextView,isFilm:Boolean)=row(true).apply{
             contentDescription=name
-            slot(label(name.uppercase(),10,MINT),18);slot(value,21)
+            slot(label(name.uppercase(),11,sand),18)
+            value.apply{setSingleLine();ellipsize=android.text.TextUtils.TruncateAt.END;setPadding(dp(4),0,dp(4),0);typeface=Typeface.create("sans-serif-medium",0)}
+            slot(value,23)
             setOnClickListener{if(!busy){
                 if(tutorial)endTour()
                 collection(v,isFilm,::showSelection)
@@ -417,7 +437,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         showSelection()
         val menu=row()
-        menu.background=pill(0xff1c1e22.toInt()).apply{cornerRadius=dp(15).toFloat()}
+        menu.background=surface()
         menu.slot(menuItem("Guides",layoutLabel,false),49)
         menu.addView(View(this).apply{setBackgroundColor(0x33ffffff)},dp(1),dp(27))
         menu.slot(menuItem("Film",stockLabel,true),49)
@@ -431,10 +451,10 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         fun refresh(){
             photo.setTextColor(if(guide)sand else MINT)
             guided.setTextColor(if(guide&&!scouting)MINT else sand)
-            photo.background=if(!guide)pill(0xff373028.toInt()) else null
-            guided.background=if(guide&&!scouting)pill(0xff373028.toInt()) else null
+            photo.background=if(!guide)pill(CHOSEN) else null
+            guided.background=if(guide&&!scouting)pill(CHOSEN) else null
             scout.setTextColor(if(scouting)MINT else sand)
-            scout.background=if(scouting)pill(0xff373028.toInt()) else null
+            scout.background=if(scouting)pill(CHOSEN) else null
             smart.visibility=if(guide)View.VISIBLE else View.INVISIBLE
             if(scouting){smart.text="Rescan";smart.setTextColor(MINT);return}
             smart.text=if(auto)"Auto zoom" else "Zoom off"
@@ -925,8 +945,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             else slot(label("Preview here. Full edits apply after capture. Film can be changed separately.",14,sand,true),56)
             choices.forEach{(name,g)->
                 val custom=prefs.contains("preset/$name")
-                val line=row()
-                val thumb=ImageView(this@Main).apply{scaleType=ImageView.ScaleType.CENTER_CROP}
+                val line=row().apply{background=surface(if(active==name)CHOSEN else SURFACE,14);setPadding(dp(6),0,dp(6),0)}
+                val thumb=ImageView(this@Main).apply{scaleType=ImageView.ScaleType.CENTER_CROP;background=surface(INK,10);clipToOutline=true}
                 if(small!=null){
                     line.addView(thumb,dp(52),dp(52))
                     thumb.post{if(d.isShowing)worker.execute{
@@ -951,7 +971,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
                 },56)
                 if(custom&&camera==null)line.addView(button("Edit"){d.dismiss();saveRecipe(name)}.apply{setTextColor(MINT)},dp(60),dp(50))
-                slot(line,64)
+                slot(line,64);slot(View(this@Main),5)
             }
         }
     }
@@ -1048,25 +1068,26 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     private fun settings(){
         val r=root("settings")
         r.slot(row().apply{
-            slot(button("Back"){live()},48);slot(label("Settings",18,MINT),48);slot(label("FRAME",13),48)
+            addView(badge("back","Back"){live()},dp(48),dp(48));slot(label("Settings",23,WHITE,true),48);addView(Badge(this@Main,"mark"),dp(48),dp(48))
         },60)
         val body=row(true)
         body.setPadding(dp(12),dp(18),dp(12),dp(22))
         fun item(title:String,action:()->Unit){
-            body.slot(button(title,action=action).apply{background=pill(0xff202226.toInt());textSize=15f},52)
+            body.slot(entry(title,action),54)
             body.slot(View(this),8)
         }
-        body.slot(label(if(prefs.getBoolean("deviceLogin",false))"DEVICE SIGN-IN" else "GUEST   /   ON DEVICE",12,MINT),44)
+        body.slot(section(if(prefs.getBoolean("deviceLogin",false))"Device sign-in" else "Guest   /   On device"),44)
         item("Choose sign-in again"){prefs.edit().remove("welcome10").remove("deviceLogin").apply();welcome()}
-        body.slot(label("WORKSPACE",12,MINT),44)
+        body.slot(section("Workspace"),44)
         item("Resume latest draft"){resumeDraft()}
         item("Autosave   ·   "+if(prefs.getBoolean("drafts",true))"On" else "Off"){
             prefs.edit().putBoolean("drafts",!prefs.getBoolean("drafts",true)).apply();settings()
         }
-        body.slot(label("Opening another photo replaces the single local draft. Turning autosave off keeps the existing draft.",14,sand),72)
+        body.slot(label("Opening another photo replaces the last draft. Turning autosave off keeps your existing draft.",14,sand,true),68)
         item("Delete draft"){sheet("Delete local draft?"){dlg->
             slot(button("Delete draft",true){forgetDraft();dlg.dismiss();toast("Draft removed")},52)
         }}
+        body.slot(section("Legal"),44)
         item("Terms of use"){policy(false)}
         item("Privacy policy"){policy(true)}
         r.slot(ScrollView(this).apply{addView(body)},0,1f)
@@ -1086,7 +1107,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     private fun options(){
         sheet("Studio"){dlg->
             fun action(title:String,f:()->Unit){
-                slot(button(title){dlg.dismiss();f()},50)
+                slot(entry(title){dlg.dismiss();f()},52);slot(View(this@Main),4)
             }
             action("Edit history"){history()}
             action("Crop & perspective"){geometry(preview!!,false)}
@@ -1110,17 +1131,18 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     }
     private fun exportPanel(){
         sheet("Export JPEG"){dlg->
-            val sizes=row()
+            slot(section("Image size"),36)
+            val sizes=row().apply{background=surface(INK)}
             fun refresh(){
                 sizes.removeAllViews()
                 listOf(0,2560,1440).forEach{n->
                     sizes.slot(button(if(n==0)"Maximum" else "$n px"){exportEdge=n;refresh()}.apply{
-                        if(exportEdge==n){background=pill(0xff393128.toInt());setTextColor(MINT)}
+                        if(exportEdge==n){background=pill(CHOSEN);setTextColor(MINT)}
                     },48)
                 }
             }
             refresh();slot(sizes,52)
-            slot(label("Longest edge · limited by source and available memory",13,sand),44)
+            slot(label("Longest edge, up to the original size.",14,sand,true),44)
             slot(dial("Quality",jpegQuality,35,100,{"$it%"}){jpegQuality=it},74)
             slot(button("Save edited copy",true){dlg.dismiss();save(true)}.apply{background=pill(MINT)},52)
             slot(button("Save as…"){dlg.dismiss();chooseFolder(true)},50)
@@ -1194,11 +1216,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }.apply{
                 textSize=14f
                 setTextColor(if(selectedTab)MINT else sand)
-                if(selectedTab){background=pill(0xff373028.toInt());typeface=Typeface.DEFAULT_BOLD}
+                if(selectedTab){background=pill(CHOSEN);typeface=Typeface.DEFAULT_BOLD}
             },48)
         }
-        navigation.slot(button("Presets"){presets()}.apply{textSize=13f;setTextColor(MINT)},48)
-        navigation.slot(button("Help"){
+        navigation.slot(button("Presets"){presets()}.apply{textSize=13f},48)
+        val helpButton=button("Help"){
             if(!busy){
                 val notes=helpNotes.joinToString("\n\n").ifEmpty{
                     "No obvious exposure, contrast or white balance issues found. Check focus up close before saving."
@@ -1213,8 +1235,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     },52)
                 }
             }
-        }.apply{textSize=14f;setTextColor(MINT)},48)
-        navigation.background=pill(0xff191b1e.toInt())
+        }
+        navigation.addView(badge("help","Help"){helpButton.performClick()},dp(48),dp(48))
+        navigation.background=surface(SURFACE,16)
         navigation.setPadding(dp(4),0,dp(4),0)
         r.slot(navigation,52)
         if(mode!=0){
@@ -1224,8 +1247,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         if(editMode==1)r.slot(status,32)
         val autoButton=button(if(learning)"✦  My Auto" else "✦  Auto"){
             val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots);remember(old);editMode=1;review()
-        }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(0xff41351f.toInt())}
-        val tools=row().apply{background=pill(0xff1a1d21.toInt()).apply{cornerRadius=dp(15).toFloat()}}
+        }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(CHOSEN)}
+        val tools=row().apply{background=pill(ink)}
         fun item(icon:View,name:String,on:Boolean)=row(true).apply{
             contentDescription=name
             addView(icon,dp(32),dp(30))
@@ -1242,7 +1265,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 setOnClickListener{if(!busy){group=i;selectedControl=0;review()}}
             },56)
         }
-        val grab=label("━━━━",14,sand)
+        val grab=handle()
         var startY=0f
         grab.contentDescription="Resize adjustment panel"
         grab.setOnTouchListener{_,e->
@@ -1253,12 +1276,14 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }
             true
         }
-        r.slot(grab,48)
+        pane.addView(grab,FrameLayout.LayoutParams(dp(80),dp(48),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply{bottomMargin=dp(2)})
+        grab.getChildAt(0).apply{background=pill(WHITE)}
+        grab.background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0x00000000,0x66000000)).apply{cornerRadius=dp(20).toFloat()}
         if(panelSize==0)return
         r.slot(tools,58)
         val panel=row(true)
-        panel.background=pill(0xff16191c.toInt()).apply{cornerRadius=dp(16).toFloat()}
-        panel.setPadding(dp(3),dp(8),dp(5),dp(14))
+        panel.background=surface()
+        panel.setPadding(dp(10),dp(6),dp(10),dp(8))
         fun edit(g:Grade,end:Boolean){
             if(busy)return
             grade=g;editMode=2;status.text=hint;autoButton.background=null
@@ -1287,7 +1312,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             listOf("Shadows","Midtones","Highlights").forEachIndexed{i,t->
                 line.slot(button(t){wheel=i;review()}.apply{
                     textSize=13f
-                    if(wheel==i){background=pill(0xff41351f.toInt());setTextColor(MINT)}
+                    if(wheel==i){background=pill(CHOSEN);setTextColor(MINT)}
                 },48)
             }
             panel.slot(line,48)
@@ -1321,7 +1346,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 fun choose(index:Int){
                     selectedControl=index.coerceIn(ids.indices)
                     for(j in ids.indices)strip.getChildAt(j).apply{
-                        background=if(j==selectedControl)pill(0xff41351f.toInt()) else null
+                        background=if(j==selectedControl)pill(CHOSEN) else null
                         (this as TextView).setTextColor(if(j==selectedControl)MINT else sand)
                     }
                     val activeView=strip.getChildAt(selectedControl)
@@ -1330,7 +1355,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     single.slot(StripSlider(this,ids[selectedControl],::edit),if(panelSize==2)130 else 78)
                 }
                 ids.forEachIndexed{j,id->strip.addView(button(labels[id]){choose(j)}.apply{textSize=14f},dp(100),dp(48))}
-                panel.slot(scroll,48);panel.slot(single,78);choose(selectedControl)
+                panel.slot(scroll,48);panel.slot(single,if(panelSize==2)130 else 78);choose(selectedControl)
                 var first=grade;var index=selectedControl;var vertical:Boolean?=null
                 image.scrub={x,y,end->
                     if(vertical==null){vertical=abs(y)>abs(x);first=grade;index=selectedControl}
@@ -1352,7 +1377,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     }
     private fun special(tab:Int,r:LinearLayout,pane:FrameLayout,image:PhotoView,hist:Histogram,base:Bitmap,auto:()->Unit){
         val body=row(true)
-        body.setPadding(dp(4),0,dp(4),0)
+        body.background=surface();body.setPadding(dp(12),0,dp(12),0)
         fun update(g:Grade,end:Boolean){
             grade=g;editMode=2;render(image,base,hist,if(end)0 else 32)
         }
@@ -1372,8 +1397,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 }
                 override fun onStopTrackingTouch(v:SeekBar){if(!busy){remember(prior);update(grade,true);review()}}
             })
-            line.addView(name,dp(74),dp(45));line.slot(seek,46);line.addView(value,dp(38),dp(45))
-            body.slot(line,46)
+            line.addView(name,dp(74),dp(45));line.slot(seek,48);line.addView(value,dp(38),dp(45))
+            body.slot(line,48)
         }
         run{
             val focus=tab==2
@@ -1391,10 +1416,10 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 body.slot(label(if(grade==Grade())"No adjustments yet" else "Drag to compare   ·   "+stocks[grade.stock],14,sand),42)
                 body.slot(button(if(grade==Grade())"✦   Try Auto" else "Continue editing",true){
                     if(grade==Grade())auto() else{mode=0;review()}
-                }.apply{background=pill(MINT)},44)
+                }.apply{background=pill(MINT)},50)
             }
         }
-        r.slot(body,if(tab==2)180 else 96)
+        r.slot(body,if(tab==2)188 else 100)
         appear(body)
     }
     private var exportingEdit=true

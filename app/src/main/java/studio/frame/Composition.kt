@@ -92,7 +92,8 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
     sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val box=row(true)
     box.setPadding(dp(16),dp(12),dp(16),dp(22))
-    box.background=pill(0xff191b1e.toInt()).apply{cornerRadius=dp(23).toFloat()}
+    box.background=surface(SURFACE,24)
+    box.slot(handle(),14)
     val thumb=if(film)camera.getBitmap(90,120) else null
     val pixels=IntArray(90*120)
     thumb?.getPixels(pixels,0,90,0,0,90,120)
@@ -102,7 +103,7 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
     val slider=SeekBar(this)
     var strength=false
     val count=if(film)stocks.size else guides.size
-    val title=label("",18,WHITE,true).apply{typeface=Typeface.DEFAULT_BOLD}
+    val title=label("",20,WHITE,true).apply{typeface=Typeface.DEFAULT_BOLD}
     fun rebuild(){
         val selected=if(film)cameraStock else finder.layoutId
         title.text=if(film)"Film  /  "+stocks[selected] else "Composition"
@@ -124,7 +125,7 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
             }else Pattern(this,i,finder.reverse,active)
             card.setPadding(dp(5),dp(3),dp(5),0)
             card.slot(icon,if(film)85 else 70)
-            card.slot(label(name,13,if(active)MINT else WHITE),37)
+            card.slot(label(name,13,if(active)MINT else sand),37)
             card.setOnClickListener{
                 if(film){strength=active&&!strength;cameraStock=i;camera.setLayerPaint(monitor(i,cameraMix))}
                 else finder.layoutId=i
@@ -218,6 +219,7 @@ fun Main.adjustGuide(camera:TextureView){
         lastX=e.x;lastY=e.y;true
     }
     screen.slot(touch,0,1f)
+    bar.background=surface(SURFACE,20)
     bar.slot(status,32)
     bar.slot(label("Drag to move   ·   Pinch to resize",14,sand),25)
     bar.slot(row().apply{

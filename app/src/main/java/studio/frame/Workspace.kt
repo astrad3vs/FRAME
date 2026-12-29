@@ -65,19 +65,20 @@ fun Main.sheet(title:String,content:LinearLayout.(Dialog)->Unit){
     dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val panel=row(true)
     panel.setPadding(dp(18),dp(10),dp(18),dp(22))
-    panel.background=pill(0xff191b1e.toInt()).apply{cornerRadius=dp(24).toFloat()}
+    panel.background=surface(SURFACE,24)
+    panel.slot(handle(),14)
     panel.slot(row().apply{
-        slot(label(title,19,WHITE,true).apply{typeface=Typeface.DEFAULT_BOLD},54)
+        slot(label(title,21,WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END},58)
         addView(button("Done"){dlg.dismiss()}.apply{setTextColor(MINT)},dp(68),dp(48))
     },58)
     panel.content(dlg)
     dlg.setContentView(ScrollView(this).apply{addView(panel)})
     dlg.window?.apply{setGravity(Gravity.BOTTOM);setBackgroundDrawableResource(android.R.color.transparent);setLayout(-1,-2)}
-    dlg.show()
+    dlg.show();appear(panel)
 }
 
 fun Main.dial(title:String,at:Int,lo:Int,hi:Int,format:(Int)->String={it.toString()},set:(Int)->Unit):LinearLayout{
-    val name=label(title+"   "+format(at),15,MINT)
+    val name=label(title+"   "+format(at),15,MINT,true).apply{setPadding(dp(12),0,0,0)}
     return row(true).apply{
         slot(name,26)
         slot(SeekBar(this@dial).apply{
@@ -143,12 +144,12 @@ fun Main.geometry(base:Bitmap,brush:Boolean){
         root.slot(button("Clear new marks"){marks=before.spots;update()},48)
     }else{
         val values=listOf(0f,.75f,1f,.8f,16/9f)
-        val ratios=row()
+        val ratios=row().apply{background=surface()}
         fun refresh(){
             ratios.removeAllViews()
             listOf("Full","3:4","1:1","4:5","16:9").forEachIndexed{i,n->
                 ratios.slot(button(n){frame=frame.copy(aspect=values[i]);refresh();update()}.apply{
-                    if(frame.aspect==values[i])setTextColor(MINT)
+                    if(frame.aspect==values[i]){setTextColor(MINT);background=pill(CHOSEN)}
                 },48)
             }
         }
@@ -156,6 +157,11 @@ fun Main.geometry(base:Bitmap,brush:Boolean){
         root.slot(label(if(marks.isEmpty())"Zoom and drag to frame" else "Changing crop clears spot marks · Undo restores them",13,sand),38)
         val tools=row();val control=row(true)
         fun choose(i:Int){
+            for(j in 0 until tools.childCount){
+                val tab=tools.getChildAt(j) as TextView
+                tab.setTextColor(if(i==j)MINT else sand)
+                tab.background=if(i==j)surface(RAISED,12) else null
+            }
             control.removeAllViews()
             val v=listOf(frame.rotation*10,frame.vertical*100,frame.horizontal*100,frame.zoom*100)[i].roundToInt()
             control.slot(dial(listOf("Angle","Vertical","Horizontal","Zoom")[i],v,listOf(-200,-25,-25,100)[i],listOf(200,25,25,300)[i],{if(i==0)"${it/10f}°" else "$it%"}){n->

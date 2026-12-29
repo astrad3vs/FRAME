@@ -1,6 +1,9 @@
-# FRAME v0.11 · Android preview
+# FRAME v0.12 · Android preview
 
-**[Download FRAME 0.11 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.11/FRAME-0.11.apk)** · Signed APK · Android 10+
+**[Download previous FRAME 0.11 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.11/FRAME-0.11.apk)** · Signed APK · Android 10+
+
+## Build 14 · Interface refresh
+The welcome screen, viewfinder, editor, presets, crop tools, export and settings share a warmer charcoal palette and gold controls. In Adjust, drag the grip at the bottom of the photo to expand or hide the tools. Tap the question mark for optional feedback. See [DESIGN.md](DESIGN.md) for the visual system.
 
 ## Build 13 · Adjustable composition guides
 Open Guides, select a pattern and tap Adjust guide. Drag to move, pinch or tap + and − to resize, then Lock. Rotate turns the pattern 90°. Reset restores the default placement and Cancel discards changes. Each guide remembers its placement on this device. In Scout, positions are relative to the crop.

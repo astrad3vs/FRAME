@@ -76,13 +76,13 @@ class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Un
     override fun onDraw(c:Canvas){
         super.onDraw(c)
         val w=width.toFloat();val g=main.grade
-        p.shader=null;p.style=Paint.Style.FILL;p.textSize=13f*d;p.color=WHITE;p.textAlign=Paint.Align.LEFT
+        p.shader=null;p.style=Paint.Style.FILL;p.textSize=14f*d;p.color=WHITE;p.textAlign=Paint.Align.LEFT
         c.drawText(labels[controlId],2*d,16*d,p);p.textAlign=Paint.Align.RIGHT;p.color=if(g[controlId]!=0)MINT else SOFT
         c.drawText(g.value(controlId),w-2*d,16*d,p)
-        val y=d*40;val x0=15*d;val span=w-2*x0
+        val y=height*.55f+6*d;val x0=15*d;val span=w-2*x0
         val floor=minimum(controlId);val size=maximum(controlId)-floor
         val home=x0+span*(-floor)/size;val x=x0+span*(g[controlId]-floor)/size
-        p.color=TRACK;c.drawRoundRect(0f,y-12*d,w,y+12*d,8*d,8*d,p)
+        p.color=RAISED;c.drawRoundRect(0f,y-15*d,w,y+15*d,15*d,15*d,p)
         p.color=0x33ffffff;p.strokeWidth=d
         for(tick in 0..20){
             val tx=x0+span*tick/20f
@@ -102,7 +102,7 @@ class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Un
         c.drawLine(x0,y,w-x0,y,p);p.shader=null
         p.color=0x99ffffff.toInt();c.drawLine(home,y-4*d,home,y+4*d,p)
         p.color=MINT;if(colors==null)c.drawLine(home,y,x,y,p)
-        p.color=WHITE;c.drawRoundRect(x-2*d,y-9*d,x+2*d,y+9*d,2*d,2*d,p)
+        p.color=INK;c.drawCircle(x,y,9*d,p);p.color=WHITE;c.drawCircle(x,y,7*d,p)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         if(main.busy)return false

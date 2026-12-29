@@ -32,6 +32,7 @@ public class Layout7 {
         var c=Robolectric.buildActivity(Main.class);c.get().setTheme(android.R.style.Theme_Material_NoActionBar);c.setup();
         Main m=c.get();
         View welcome=m.getWindow().getDecorView();settle();
+        shot(welcome,"Welcome14");
         if(!m.getPage().equals("welcome"))throw new AssertionError("onboarding");
         tap(welcome,"Privacy policy");settle();
         org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss();
@@ -42,6 +43,7 @@ public class Layout7 {
         if(!m.getPage().equals("live"))throw new AssertionError("guest");
         m.setCameraGranted(true);m.live();settle();
         View root=m.getWindow().getDecorView();
+        shot(root,"Camera14");
         for(String menu:new String[]{"Guides","Film"}){
             tap(root,menu);settle();
             var dlg=org.robolectric.shadows.ShadowDialog.getLatestDialog();
@@ -67,6 +69,7 @@ public class Layout7 {
         surface.dispatchTouchEvent(MotionEvent.obtain(100,120,2,130,145,0));
         surface.dispatchTouchEvent(MotionEvent.obtain(100,140,1,130,145,0));
         tap(dialog(),"Shrink guide");tap(dialog(),"Rotate");tap(dialog(),"Lock");settle();
+        shot(root,"Locked14");
         var pose=m.getFinder().getPose();
         if(pose.getX()<=0||pose.getY()<=0||pose.getZoom()>=1||pose.getDegrees()!=90)throw new AssertionError("move");
         for(int i=1;i<=13;i++)if(i!=3){
@@ -129,7 +132,7 @@ public class Layout7 {
         paint.dispatchTouchEvent(MotionEvent.obtain(0,0,0,paint.getWidth()/2,paint.getHeight()/2,0));
         tap(root,"Apply");settle();
         if(m.getGrade().getSpots().isEmpty())throw new AssertionError("brush");
-        tap(root,"Presets");settle();tap(dialog(),"Honey");settle();
+        tap(root,"Presets");settle();shot(dialog(),"Presets14");tap(dialog(),"Honey");settle();
         var honey=m.getGrade();
         if(honey.get(6)!=16)throw new AssertionError("warmth");
         tap(root,"Presets");settle();tap(dialog(),"+   Save current edits");settle();

@@ -59,6 +59,18 @@ class Badge(context:Context,val kind:String):View(context){
                 }
             }
             "options"->{p.style=Paint.Style.FILL;for(i in -1..1)c.drawCircle(i*8f,0f,2f,p)}
+            "settings"->for(i in -1..1){
+                val y=i*8f;val x=if(i==0)4f else -4f
+                c.drawLine(-11f,y,x-3f,y,p);c.drawLine(x+3f,y,11f,y,p);c.drawCircle(x,y,2.9f,p)
+            }
+            "level"->{
+                c.drawLine(-13f,0f,-6f,0f,p);c.drawLine(6f,0f,13f,0f,p)
+                c.drawCircle(0f,0f,5f,p);c.drawLine(0f,-10f,0f,-7f,p)
+            }
+            "timer"->{
+                c.drawCircle(0f,2f,10f,p);c.drawLine(-3f,-12f,3f,-12f,p)
+                c.drawLine(0f,2f,4f,-3f,p);c.drawLine(8f,-6f,10f,-8f,p)
+            }
             "grid"->for(i in listOf(-4f,4f)){
                 c.drawLine(i,-11f,i,11f,p);c.drawLine(-11f,i,11f,i,p)
             }
@@ -71,7 +83,9 @@ class Badge(context:Context,val kind:String):View(context){
                 p.style=Paint.Style.FILL;c.drawCircle(0f,0f,2.7f,p)
             }
             "shutter"->{
-                p.strokeWidth=1.25f;p.color=MINT;c.drawCircle(0f,0f,21f,p);p.color=WHITE
+                p.strokeWidth=1.2f;p.color=MINT;c.drawCircle(0f,0f,21f,p)
+                repeat(4){c.drawArc(-21f,-21f,21f,21f,-8f,16f,false,p);c.rotate(90f)}
+                p.color=WHITE
                 p.style=Paint.Style.FILL;c.drawCircle(0f,0f,17.6f,p)
             }
             "help"->{
