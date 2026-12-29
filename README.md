@@ -1,6 +1,6 @@
 # FRAME v0.11 · Android preview
 
-**[Download previous FRAME 0.10 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.10/FRAME-0.10.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.11 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.11/FRAME-0.11.apk)** · Signed APK · Android 10+
 
 ## Build 13 · Adjustable composition guides
 Open Guides, select a pattern and tap Adjust guide. Drag to move, pinch or tap + and − to resize, then Lock. Rotate turns the pattern 90°. Reset restores the default placement and Cancel discards changes. Each guide remembers its placement on this device. In Scout, positions are relative to the crop.
