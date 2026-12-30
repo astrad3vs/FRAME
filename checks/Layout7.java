@@ -43,7 +43,18 @@ public class Layout7 {
         if(!m.getPage().equals("live"))throw new AssertionError("guest");
         m.setCameraGranted(true);m.live();settle();
         View root=m.getWindow().getDecorView();
-        shot(root,"Camera19");
+        shot(root,"Camera20");
+        tap(root,"More");settle();
+        for(String name:new String[]{"Master","Light trails","Portrait","Landscape","Street","Macro","Night","Video","Cinema"}){
+            if(tree(dialog()).stream().noneMatch(v->v instanceof TextView&&name.equals(((TextView)v).getText().toString())))throw new AssertionError(name);
+        }
+        shot(dialog(),"Modes20");
+        tap(dialog(),"Portrait");settle();
+        tap(root,"Photo");settle();
+        if(!m.getZoomLabel().performLongClick())throw new AssertionError("zoom wheel missing");
+        settle();
+        if(tree(root).stream().noneMatch(v->v instanceof ZoomWheel && v.getVisibility()==View.VISIBLE))throw new AssertionError("wheel hidden");
+        m.getZoomLabel().performLongClick();
         tap(root,"Scout");settle();
         var texture=(TextureView)tree(root).stream().filter(v->v instanceof TextureView).findFirst().get();
         if(!m.getZoomLabel().performLongClick())throw new AssertionError("Scout crop menu");
@@ -77,6 +88,12 @@ public class Layout7 {
         fixture.setNear(10f);
         fixture.setCompensation(new android.util.Range<>(-3,3));
         fixture.setBalances(java.util.List.of(new kotlin.Pair<>("Auto",1),new kotlin.Pair<>("Daylight",5)));
+        fixture.scene("Light trails");
+        if(fixture.getIso()!=50||fixture.getNanos()!=400000000L)throw new AssertionError("light trails");
+        fixture.scene("Macro");
+        if(fixture.getDistance()<=0)throw new AssertionError("macro focus");
+        fixture.scene("Photo");
+        if(fixture.getNanos()!=0||fixture.getDistance()>=0)throw new AssertionError("mode leaked");
         WorkspaceKt.pro(m,fixture,controls,()->kotlin.Unit.INSTANCE);
         for(String tab:new String[]{"ISO","Shutter","EV","Focus","WB","Quality"}){
             tap(controls,tab);

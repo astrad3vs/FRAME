@@ -85,3 +85,42 @@ fun sceneChanged(before:IntArray,after:IntArray):Boolean{
     }
     return changed*3>before.size
 }
+
+// Keep a small margin around the intended still. Higher magnification gives
+// the motion filter more space. Pans decay quickly to the new centre.
+class SteadyWindow {
+    var x=0f
+        private set
+    var y=0f
+        private set
+    var scale=1f
+        private set
+    private var last=0L
+    fun reset(z:Float){
+        scale=1f-((z-1.5f)*.023f).coerceIn(0f,.14f)
+        x=0f;y=0f;last=0
+    }
+    fun sample(time:Long,rx:Float,ry:Float,zoom:Float,focal:Float){
+        val dt=(time-last)*1e-9f;last=time
+        if(dt<=0f||dt>.12f||scale==1f){x=0f;y=0f;return}
+        val margin=(1-scale)*.5f
+        val pan=hypot(rx,ry)>.20f
+        val decay=exp(-dt/(if(pan).038f else .095f+margin*1.9f))
+        val step=if(pan)0f else dt*zoom*scale*focal/36f*.86f
+        x=(x*decay+ry*step*1.333333f).coerceIn(-margin,margin)
+        y=(y*decay+rx*step).coerceIn(-margin,margin)
+    }
+}
+
+fun Grade.forMode(name:String):Grade{
+    val adjustments=when(name){
+        "Portrait"->listOf(2 to -18,3 to 14,6 to 4,19 to -10)
+        "Landscape"->listOf(2 to -28,3 to 18,8 to 16,19 to 12)
+        "Street"->listOf(1 to 18,5 to -10,9 to -14,21 to 8)
+        "Macro"->listOf(18 to 12,19 to 18,2 to -14)
+        "Night"->listOf(2 to -30,3 to 23,5 to -7)
+        "Light trails"->listOf(2 to -25,5 to -12,8 to 10)
+        else->emptyList()
+    }
+    return adjustments.fold(this){g,(i,v)->g.adjusted(i,g[i]+v)}
+}

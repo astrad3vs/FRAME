@@ -21,6 +21,30 @@ fun main(){
     fun verify(test:Boolean,name:String){
         check(test){name};passes++;println("PASS $name")
     }
+    val steady=SteadyWindow()
+    steady.reset(1f)
+    steady.sample(1000000000L,.06f,.03f,1f,26f)
+    steady.sample(1010000000L,.06f,.03f,1f,26f)
+    verify(steady.x==0f&&steady.y==0f&&steady.scale==1f,"unzoomed full image")
+    fun response(z:Float):Float{
+        steady.reset(z)
+        for(i in 0..20)steady.sample(1000000000L+i*10000000L,.01f,.03f,z,26f)
+        return steady.x
+    }
+    val mid=response(3f)
+    val high=response(10f)
+    verify(high>mid&&mid>0f,"more correction under high zoom")
+    repeat(100){steady.sample(1210000000L+it*10000000L,.5f,.5f,10f,26f)}
+    verify(abs(steady.x)<.0001f&&abs(steady.y)<.0001f,"pan recentres without fighting camera")
+    for(z in listOf(2f,5f,10f,30f,100f)){
+        steady.reset(z)
+        repeat(500){
+            steady.sample(1000000000L+it*10000000L,.1f*sin(it*.1f),.13f*cos(it*.2f),z,26f)
+            check(max(abs(steady.x),abs(steady.y))<=(1-steady.scale)/2)
+        }
+    }
+    verify(steady.scale>=.86f,"bounded stabilizer crop")
+    verify(Grade().forMode("Master")==Grade()&&Grade().forMode("Portrait")!=Grade().forMode("Landscape"),"mode recipe separation")
     val flat=IntArray(432){0x686868}
     verify(!sceneChanged(flat,IntArray(432){0x707070}),"Scout keeps slight exposure changes")
     verify(sceneChanged(flat,IntArray(432){0xffffff}),"Scout rejects old scene")

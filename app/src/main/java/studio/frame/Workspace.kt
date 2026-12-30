@@ -276,7 +276,10 @@ fun Main.pro(l:Lens,panel:LinearLayout,close:()->Unit){
     val editor=row(true)
     val title=label("",12,WHITE).apply{letterSpacing=.02f;setSingleLine()}
     fun summary(){
-        val exposure=if(l.iso>0)"ISO ${l.iso}  ·  1/${1000000000L/l.nanos}s" else "Auto exposure"
+        val exposure=if(l.iso>0&&l.nanos>0){
+            val duration=if(l.nanos>=100000000L)"${l.nanos/1000000000f}s" else "1/${1000000000L/l.nanos}s"
+            "ISO ${l.iso}  ·  $duration"
+        }else "Auto exposure"
         val focus=if(l.distance<0)"AF" else "MF"
         val colour=if(l.kelvin>0)"≈${l.kelvin}K" else l.balances.find{it.second==l.balance}?.first?:"Auto"
         title.text="$exposure   ·   $focus   ·   $colour   ·   JPEG ${l.quality}"
@@ -305,7 +308,7 @@ fun Main.pro(l:Lens,panel:LinearLayout,close:()->Unit){
     val iso=l.isoRange;val times=l.timeRange
     if(iso!=null&&times!=null){
         val speeds=listOf(32000,24000,16000,12000,8000,6000,4000,3200,2000,1600,1000,800,500,320,250,160,125,100,80,60,50,40,30,20,15,10,8,4,2,1)
-            .map{1000000000L/it}.filter{times.contains(it)}
+            .map{1000000000L/it}.plus(400000000L).sorted().filter{times.contains(it)}
         if(speeds.isNotEmpty()){
             val values=(listOf(iso.lower,iso.upper,l.meteredIso)+listOf(25,32,40,50,64,80,100,125,160,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200,4000,5000,6400,8000,12800,25600))
                 .filter{iso.contains(it)}.distinct().sorted()
@@ -315,7 +318,7 @@ fun Main.pro(l:Lens,panel:LinearLayout,close:()->Unit){
                 }
             }
             tab("Shutter"){
-                dial("Shutter",speeds.indices.minBy{abs(speeds[it]-l.meteredTime)},0,speeds.lastIndex,{"1/${1000000000L/speeds[it]} s"}){n->
+                dial("Shutter",speeds.indices.minBy{abs(speeds[it]-l.meteredTime)},0,speeds.lastIndex,{if(speeds[it]==400000000L)"0.4 s" else "1/${1000000000L/speeds[it]} s"}){n->
                     update{l.iso=iso.clamp(l.meteredIso);l.nanos=speeds[n]}
                 }
             }

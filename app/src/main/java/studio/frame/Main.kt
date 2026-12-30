@@ -25,6 +25,19 @@ class Main:Activity(),SensorEventListener {
     var lens:Lens?=null
     var front=false
     var scouting=false
+    private var specialMode=""
+    private val videoMode get()=specialMode=="Video"||specialMode=="Cinema"
+    private var sound=false
+    private var stabilized:RectF?=null
+    private var zoomWheel:ZoomWheel?=null
+    private var navigator:ZoomMap?=null
+    private fun rememberWide(){
+        val map=navigator?:return
+        val l=lens?:return
+        if(l.zoom>1.6f||map.reference!=null||!l.view.isAvailable)return
+        map.reference=runCatching{l.view.getBitmap(120,if(videoMode)213 else 160)}.getOrNull()
+        map.origin=l.zoom
+    }
     private var capturedCrop:Crop?=null
     private var captureMirror=false
     var guide=true
@@ -213,7 +226,7 @@ Camera frames and selected images are analysed on this device for framing, gradi
 
 One private draft containing the source image and latest edit is saved automatically. A new photo replaces it. Delete it or disable autosave in Settings. Copied edits contain only adjustment values.
 
-Camera access is optional. Revoke it in Android settings. Your chosen file provider may sync files separately. Exported images remain until you delete them. Original exports may include metadata.
+Video saves to Movies/FRAME. Sound starts muted. Enabling the microphone requests optional permission for video audio. Camera and microphone permissions can be revoked in Android settings. Your chosen file provider may sync files separately. Exported images remain until you delete them. Original exports may include metadata.
 
 Settings, favourites, saved looks and optional personalised Auto adjustments stay locally until cleared. Clear learned adjustments in Editor options. Clear app storage or uninstall to remove all local settings. This does not remove exported photos.
 
@@ -290,6 +303,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     fun toast(msg:String)=Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
     fun release(){
         counting=false
+        zoomWheel=null;navigator=null
         zoomAnimation?.cancel();zoomAnimation=null
         lens?.close();lens=null;sensors.unregisterListener(this)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -312,12 +326,22 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     }
     override fun onRequestPermissionsResult(code:Int,p:Array<out String>,result:IntArray){
         super.onRequestPermissionsResult(code,p,result)
+        if(code==72){
+            sound=result.firstOrNull()==0
+            if(!sound)toast("Recording without sound")
+            if(active&&page=="live")live()
+            return
+        }
         if(result.firstOrNull()==0&&active)live()
     }
     override fun onPause(){active=false;release();super.onPause()}
     override fun onDestroy(){generation++;worker.execute{detector?.close();model?.close()};worker.shutdown();super.onDestroy()}
     override fun onBackPressed(){
         if(!busy)when{
+            lens?.recording==true->{
+                toast(if(lens?.finishVideo()==true)"Saved to Movies/FRAME" else "Could not save clip")
+                live()
+            }
             page=="geometry"||page=="masks"->review()
             page=="settings"||page=="roll"->live()
             page=="review"->leave()
@@ -327,6 +351,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     }
     override fun onAccuracyChanged(s:Sensor?,a:Int){}
     override fun onSensorChanged(e:SensorEvent){
+        if(e.sensor.type==Sensor.TYPE_GYROSCOPE){
+            lens?.motion(e.timestamp,e.values[0],e.values[1]);return
+        }
         val x=e.values[0];val y=e.values[1]
         if(y>3)tilt=.8f*tilt+.2f*Math.toDegrees(atan2(x,y).toDouble()).toFloat()
         finder.tilt=if(y>3)tilt else null
@@ -403,6 +430,13 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     fun updateZoom(){
         val z=lens?.zoom?:1f
         zoomLabel.text=zoomText(z)
+        zoomWheel?.let{it.value=z;it.invalidate()}
+        navigator?.let{
+            it.ratio=z
+            if(z<=1.01f)it.reference=null
+            it.visibility=if(z>=3f&&it.reference!=null&&!scouting)View.VISIBLE else View.GONE
+            it.invalidate()
+        }
     }
     private fun zoomText(z:Float)=java.lang.String.format(java.util.Locale.US,"%.2f",z).trimEnd('0').trimEnd('.')+"×"
     private fun zoomKey(v:TextView,active:Boolean){
@@ -419,7 +453,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         if(!cameraGranted){permission();return}
         val r=root("live")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val mark=badge("mark","FRAME tutorial",true){tour()}
+        val mark=badge("mark","FRAME tutorial",true){if(lens?.recording!=true)tour()}
         mark.scaleX=.3f;mark.scaleY=.3f;mark.rotation=-55f
         mark.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         val top=row()
@@ -434,14 +468,14 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         smart.background=pill(SURFACE);top.addView(smart,dp(78),dp(48))
         val v=TextureView(this)
-        v.setLayerPaint(monitor(cameraStock,cameraMix))
+        if(!videoMode)v.setLayerPaint(monitor(cameraStock,cameraMix))
         val quick=row().apply{background=surface(SURFACE,20);visibility=View.GONE;isClickable=true}
         val tray=badge("settings","Timer, grid, level and pro controls"){
             quick.visibility=if(quick.visibility==View.VISIBLE)View.GONE else View.VISIBLE
             if(quick.visibility==View.VISIBLE)appear(quick)
         }
         top.addView(tray,dp(48),dp(48))
-        top.addView(badge("options","Settings and drafts"){settings()},dp(48),dp(48))
+        top.addView(badge("options","Settings and drafts"){if(lens?.recording!=true)settings()},dp(48),dp(48))
         r.slot(top,52)
 
         val holder=FrameLayout(this)
@@ -494,7 +528,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     quickRow()
                 },dp(48),dp(48))
             }
-            if(l!=null)key("Pro",l.iso>0||l.distance>=0||l.kelvin>0||l.balance!=1||l.ev!=0){
+            if(l!=null&&!videoMode)key("Pro",l.iso>0||l.distance>=0||l.kelvin>0||l.balance!=1||l.ev!=0){
                 if(!l.ready||counting)return@key
                 quick.visibility=View.GONE
                 if(proPanel.visibility==View.VISIBLE){closePro();return@key}
@@ -536,19 +570,54 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         film.setOnClickListener{if(!busy){if(tutorial)endTour();collection(v,true,::showSelection)}}
         gridIcon.setOnClickListener{if(!busy){if(tutorial)endTour();collection(v,false,::showSelection)}}
         showSelection()
+        if(videoMode){
+            recipesKey.visibility=View.GONE
+            film.removeAllViews()
+            film.contentDescription="Microphone"
+            film.addView(label(if(sound)"Mic on" else "Muted",12,if(sound)MINT else WHITE),-1,-1)
+            film.setOnClickListener{
+                if(lens?.recording==true)toast("Stop recording before changing sound")
+                else if(!sound&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=0)
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),72)
+                else{sound=!sound;live()}
+            }
+        }
         val photo=button("Photo"){}
         val guided=button("Director"){}
         val scout=button("Scout"){}
+        val more=button("More"){}
+        val dial=ZoomWheel(this).apply{visibility=View.GONE;contentDescription="Drag left to zoom in"}
+        zoomWheel=dial
+        val map=ZoomMap(this).apply{
+            visibility=View.GONE;contentDescription="Hide zoom reference"
+            setOnClickListener{reference=null;visibility=View.GONE}
+        }
+        navigator=map
+        dial.setRatio={z->
+            val l=lens
+            if(l!=null&&l.ready&&!counting){
+                rememberWide();zoomAnimation?.cancel()
+                if(l.aim(z)){
+                    locked=true;finder.locked=true;finder.point=null;finder.invalidate()
+                    updateZoom()
+                    val mm=if(l.focal>0)" · ≈${(l.focal*l.zoom).roundToInt()} mm equiv." else ""
+                    if(!l.recording)tip.text=zoomText(l.zoom)+mm
+                }
+            }
+        }
 
         fun refresh(){
-            photo.setTextColor(if(guide)WHITE else MINT)
+            more.text=specialMode.ifEmpty{"More"}
+            more.setTextColor(if(specialMode.isEmpty())WHITE else MINT)
+            more.background=indicator(specialMode.isNotEmpty())
+            photo.setTextColor(if(guide||specialMode.isNotEmpty())WHITE else MINT)
             guided.setTextColor(if(guide&&!scouting)MINT else WHITE)
-            photo.background=indicator(!guide)
+            photo.background=indicator(!guide&&specialMode.isEmpty())
             guided.background=indicator(guide&&!scouting)
             scout.setTextColor(if(scouting)MINT else WHITE)
             scout.background=indicator(scouting)
             smart.visibility=if(guide)View.VISIBLE else View.GONE
-            zoomLabel.tooltipText=if(scouting)"Hold for crop sizes" else "Reset zoom"
+            zoomLabel.tooltipText=if(scouting)"Hold for crop sizes" else "Hold for zoom dial"
             if(scouting){smart.text="Rescan";smart.setTextColor(MINT);return}
             smart.text=if(auto)"Auto zoom" else "Zoom off"
             smart.setTextColor(if(auto)MINT else sand)
@@ -562,15 +631,56 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }
         }
         var syncZoom:()->Unit={}
-        fun switch(on:Boolean,scan:Boolean=false){
-            if(counting)return
+        fun activate(name:String){
+            val l=lens?:return
+            if(!l.ready)return
+            l.scene(name.ifEmpty{if(scouting)"Scout" else if(guide)"Director" else "Photo"});reset()
+            when(name){
+                "Master","Light trails"->{
+                    if(name=="Light trails"&&l.nanos==0L){tip.text="Long exposure unavailable";return}
+                    hintBar.visibility=View.GONE;proPanel.visibility=View.VISIBLE
+                    pro(l,proPanel){closePro();quickRow()}
+                }
+                "Macro"->tip.text=if(l.near>0)"Near focus  ·  Adjust Focus in Pro" else "Fixed focus  ·  Move back for sharpness"
+                "Video","Cinema"->tip.text="$name  ·  ${l.fps} fps  ·  Tap shutter to record"
+                "Night"->tip.text="Night  ·  Brace the phone"
+                "Landscape"->tip.text="Landscape  ·  Align the horizon"
+                "Portrait"->tip.text="Portrait  ·  Tap the nearest eye"
+                "Street"->tip.text="Street  ·  Tap your subject"
+            }
+            quickRow()
+        }
+        fun switch(on:Boolean,scan:Boolean=false,name:String=""){
+            if(counting||lens?.recording==true)return
+            val reopen=videoMode||name=="Video"||name=="Cinema"
+            val prior=specialMode
+            specialMode=name;dial.visibility=View.GONE
+            if(proPanel.visibility==View.VISIBLE)closePro()
             hintUntil=0
             quick.visibility=View.GONE
             scouting=scan;guide=on
+            lens?.mode=name.ifEmpty{if(scan)"Scout" else if(on)"Director" else "Photo"}
             appear(if(scan)scout else if(on)guided else photo)
             prefs.edit().putBoolean("guide",guide).apply()
-            if(tutorial)endTour() else reset()
-            refresh();syncZoom();firstHint()
+            if(reopen){live();return}
+            if(tutorial)endTour()
+            if(name.isNotEmpty()||prior.isNotEmpty()){
+                if(lens?.ready==true)activate(name) else reset()
+            }else reset()
+            refresh();syncZoom();if(name.isEmpty())firstHint()
+        }
+        more.setOnClickListener{
+            if(lens?.recording!=true)sheet("Capture modes"){dlg->
+                val names=listOf("Master","Light trails","Portrait","Landscape","Street","Macro","Night","Video","Cinema")
+                names.chunked(2).forEach{pair->
+                    slot(row().apply{
+                        pair.forEach{name->
+                            slot(button(name,name==specialMode){dlg.dismiss();switch(false,false,name)},48)
+                        }
+                    },54)
+                }
+                slot(label("Light trails targets ISO 50 and 0.4 s. Cinema requests 24 fps. Availability varies by camera.",14,sand),64)
+            }
         }
         photo.setOnClickListener{switch(false)}
         guided.setOnClickListener{switch(true)}
@@ -579,7 +689,12 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val zoomRow=row().apply{background=surface(SURFACE,26)}
         zoomKey(zoomLabel,true)
         zoomLabel.setOnLongClickListener{
-            if(!scouting||tutorial||counting)return@setOnLongClickListener false
+            if(tutorial||counting)return@setOnLongClickListener false
+            if(!scouting){
+                dial.visibility=if(dial.visibility==View.VISIBLE)View.GONE else View.VISIBLE
+                if(dial.visibility==View.VISIBLE)appear(dial)
+                return@setOnLongClickListener true
+            }
             sheet("Scout crop"){dlg->
                 for(scale in listOf(.7f,.5f,1f/3f)){
                     slot(button(zoomText(1f/scale)+" crop"){
@@ -605,6 +720,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     collapseCrop()
                     director=Director();locked=true
                     finder.proposal=null;finder.point=null;finder.locked=true;finder.invalidate()
+                    rememberWide()
                     val initialZoom=l.zoom
                     val travel=ln(z/initialZoom)
                     tip.text="Zooming to "+zoomText(z)
@@ -630,6 +746,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 zoomKey(b,false)
                 zoomRow.addView(b,dp(48),dp(48))
             }
+            dial.low=l?.minimum?:1f;dial.high=l?.maximum?:1f
             val stops=zoomStops(l?.minimum?:1f,l?.maximum?:1f)
             if(l!=null)zoomLabel.contentDescription="Reset zoom and guidance, range "+zoomText(l.minimum)+" to "+zoomText(l.maximum)
             stops.filter{it<1f}.forEach(::key)
@@ -639,7 +756,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         syncZoom()
         val modes=row().apply{
             background=surface(SURFACE,28)
-            addView(photo,dp(68),dp(48));addView(guided,dp(92),dp(48));addView(scout,dp(68),dp(48))
+            addView(photo,dp(62),dp(48));addView(guided,dp(83),dp(48));addView(scout,dp(60),dp(48))
+            more.setSingleLine();more.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+            addView(more,dp(88),dp(48))
         }
         listOf(photo,guided,scout).forEach{
             it.textSize=12f;it.isAllCaps=true;it.letterSpacing=.06f
@@ -659,6 +778,10 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         tip.setAutoSizeTextTypeUniformWithConfiguration(11,14,1,android.util.TypedValue.COMPLEX_UNIT_SP)
         tip.setOnClickListener{
             if(counting||tutorial)return@setOnClickListener
+            if(lens?.recording==true){
+                toast(if(lens?.finishVideo()==true)"Saved to Movies/FRAME" else "Could not save clip")
+                live();return@setOnClickListener
+            }
             if(scouting){
                 val crop=finder.proposal
                 if(crop!=null&&!finder.expanded)expandCrop(v,crop) else if(finder.expanded)collapseCrop() else rescan()
@@ -667,7 +790,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         fun capture(){
             if(lens?.ready==true){
                 val recipe=recipes()[prefs.getString("activePreset","Normal")]?:Grade()
-                capturedLook=recipe.copy(stock=cameraStock,mix=cameraMix)
+                capturedLook=recipe.copy(stock=cameraStock,mix=cameraMix).forMode(specialMode)
+                stabilized=lens?.steady?.takeIf{it.scale<1f}?.let{
+                    val dx=(1-it.scale)/2+it.x;val dy=(1-it.scale)/2+it.y
+                    RectF(dx,dy,dx+it.scale,dy+it.scale)
+                }
                 capturedCrop=if(scouting)finder.proposal else null
                 captureMirror=front
                 if(tutorial){tutorial=false;overlay.removeAllViews();prefs.edit().putBoolean("tour2",true).apply()}
@@ -680,7 +807,28 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 flash.animate().alpha(0f).setDuration(310).withEndAction{holder.removeView(flash)}.start()
             }else if(lens==null)live()
         }
-        val shutter=badge("shutter","Take photograph"){
+        val shutter=badge("shutter",if(videoMode)"Record or stop" else "Take photograph"){
+            val camera=lens
+            if(videoMode&&camera!=null){
+                if(!camera.ready)return@badge
+                if(camera.recording){
+                    val saved=camera.finishVideo()
+                    toast(if(saved)"Saved to Movies/FRAME" else "Clip too short or could not save")
+                    live()
+                }else if(camera.record()){
+                    val started=SystemClock.elapsedRealtime()
+                    fun elapsed(){
+                        if(lens!==camera||!camera.recording)return
+                        val sec=(SystemClock.elapsedRealtime()-started)/1000
+                        tip.setTextColor(0xffff9292.toInt())
+                        tip.text=java.lang.String.format(java.util.Locale.US,"● REC  %02d:%02d  ·  Tap to stop",sec/60,sec%60)
+                        tip.postDelayed({elapsed()},350)
+                    }
+                    elapsed()
+                }else{toast("Recording unavailable");specialMode="";live()}
+                return@badge
+            }
+            if(videoMode){live();return@badge}
             if(!counting){
                 if(proPanel.visibility==View.VISIBLE&&timerSeconds>0){proPanel.visibility=View.GONE;hintBar.visibility=View.VISIBLE}
                 val target=lens
@@ -696,11 +844,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         r.slot(row().apply{
             slot(FrameLayout(this@Main).apply{
-                addView(badge("gallery","Edit a photo"){roll()},FrameLayout.LayoutParams(dp(50),dp(50),Gravity.CENTER))
+                addView(badge("gallery","Edit a photo"){if(lens?.recording!=true)roll()},FrameLayout.LayoutParams(dp(50),dp(50),Gravity.CENTER))
             },74)
             addView(shutter,dp(158),dp(70))
             slot(FrameLayout(this@Main).apply{
-                addView(badge("flip","Switch camera"){front=!front;live()},FrameLayout.LayoutParams(dp(50),dp(50),Gravity.CENTER))
+                addView(badge("flip","Switch camera"){if(lens?.recording!=true){front=!front;live()}},FrameLayout.LayoutParams(dp(50),dp(50),Gravity.CENTER))
             },74)
         },76)
         refresh()
@@ -712,21 +860,24 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         holder.post{
             if(page!="live"||!active||!holder.isAttachedToWindow||local!==finder)return@post
-            val w=min(holder.width,holder.height*3/4)
+            val aspect=if(videoMode)9f/16 else .75f
+            val w=min(holder.width,(holder.height*aspect).toInt())
             val viewport=FrameLayout(this).apply{
                 outlineProvider=object:ViewOutlineProvider(){
                     override fun getOutline(view:View,o:Outline){o.setRoundRect(0,0,view.width,view.height,dp(24).toFloat())}
                 }
                 clipToOutline=true;addView(v);addView(local)
             }
-            holder.addView(viewport,0,FrameLayout.LayoutParams(w,w*4/3,Gravity.CENTER))
+            holder.addView(viewport,0,FrameLayout.LayoutParams(w,(w/aspect).roundToInt(),Gravity.CENTER))
             holder.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->
-                val side=min(holder.width,holder.height*3/4)
+                val side=min(holder.width,(holder.height*aspect).toInt())
                 if(side>0&&side!=viewport.layoutParams.width){
-                    viewport.layoutParams=FrameLayout.LayoutParams(side,side*4/3,Gravity.CENTER)
+                    viewport.layoutParams=FrameLayout.LayoutParams(side,(side/aspect).roundToInt(),Gravity.CENTER)
                 }
             }
-            viewport.addView(modes,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(7)})
+            viewport.addView(HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(modes)},FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(7)})
+            viewport.addView(map,FrameLayout.LayoutParams(dp(78),dp(if(videoMode)139 else 104),Gravity.TOP or Gravity.START).apply{topMargin=dp(64);marginStart=dp(9)})
+            viewport.addView(dial,FrameLayout.LayoutParams(-1,dp(58),Gravity.BOTTOM).apply{bottomMargin=dp(54)})
             viewport.addView(HorizontalScrollView(this).apply{
                 isHorizontalScrollBarEnabled=false;addView(zoomRow)
             },FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply{bottomMargin=dp(4)})
@@ -735,10 +886,20 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             val l=Lens(v,front,{message->
                 if(message.isEmpty()){
                     syncZoom()
-                    quickRow();reset();firstHint();watch(v)
+                    quickRow()
+                    if(specialMode.isNotEmpty())activate(specialMode) else{lens?.scene(if(scouting)"Scout" else if(guide)"Director" else "Photo");reset();firstHint()}
+                    watch(v)
                     if(!prefs.getBoolean("tour2",false))tour()
-                }else{tip.text=message;lens=null}
+                }else{
+                    tip.text=if(videoMode)"Video unavailable  ·  Tap Photo to return" else message
+                    lens=null
+                }
             },{bytes,angle->openPhoto(bytes,angle)})
+            l.mode=specialMode.ifEmpty{if(scouting)"Scout" else if(guide)"Director" else "Photo"}
+            l.audio=sound&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==0
+            if(!front&&!videoMode)sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let{
+                l.gyro=sensors.registerListener(this,it,SensorManager.SENSOR_DELAY_GAME)
+            }
             lens=l;v.surfaceTextureListener=l
             if(v.isAvailable)l.onSurfaceTextureAvailable(v.surfaceTexture!!,w,w*4/3)
             sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let{sensors.registerListener(this,it,SensorManager.SENSOR_DELAY_UI)}
@@ -750,6 +911,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 val l=lens?:return false
                 if(!l.ready||counting)return false
                 zoomAnimation?.cancel();locked=true;finder.point=null;finder.locked=true;finder.invalidate()
+                rememberWide()
                 if(l.aim(l.zoom*d.scaleFactor)){
                     if(scouting){finder.proposal=null;finder.scanStart=0;director=Director()}
                     updateZoom()
@@ -765,6 +927,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 if(!l.ready||pinch.isInProgress)return false
                 val x=e.x/v.width;val y=e.y/v.height
                 val selected=Spot((x*W).toInt(),(y*H).toInt())
+                if(specialMode=="Macro")l.distance=-1f
                 zoomAnimation?.cancel()
                 l.aim(l.zoom,x,y)
                 l.compensation?.takeIf{l.iso==0}?.let{range->
@@ -810,7 +973,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 manual=null;multi=false
                 return@setOnTouchListener true
             }
-            if(event.actionMasked==0)travelled=false
+            if(event.actionMasked==0){travelled=false;if(!scouting)rememberWide()}
             if(scouting&&finder.expanded&&event.pointerCount>1){
                 collapseCrop();finder.proposal=null;multi=true;manual=null
             }
@@ -999,6 +1162,15 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         return cropPhoto(portrait)
     }
     private fun cropPhoto(full:Bitmap):Bitmap{
+        stabilized?.let{
+            val w=(it.width()*full.width).roundToInt().coerceIn(1,full.width)
+            val h=(it.height()*full.height).roundToInt().coerceIn(1,full.height)
+            val x=(it.left*full.width).roundToInt().coerceIn(0,full.width-w)
+            val y=(it.top*full.height).roundToInt().coerceIn(0,full.height-h)
+            val out=Bitmap.createBitmap(full,x,y,w,h)
+            if(out!==full)full.recycle()
+            return out
+        }
         val crop=capturedCrop?:return full
         val w=max(1,(full.width*crop.scale).toInt());val h=max(1,(full.height*crop.scale).toInt())
         val left=full.width*crop.left/W
@@ -1009,7 +1181,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         return out
     }
     fun openPhoto(data:ByteArray,rotation:Int,fromGallery:Boolean=false){
-        if(fromGallery){capturedCrop=null;capturedLook=Grade()}
+        if(fromGallery){stabilized=null;capturedCrop=null;capturedLook=Grade()}
         imported=fromGallery;learned=false;originalSaved=false;savedGrade=null
         release();angle=rotation;page="decoding";busy=true;if(!imported&&::tip.isInitialized)tip.text="Preparing the photo…"
         worker.execute{
@@ -1230,7 +1402,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         if(!prefs.getBoolean("drafts",true))return
         val bytes=original?:return
         val g=grade.serializeEdit()
-        val rot=angle;val mirror=captureMirror;val imp=imported;val crop=capturedCrop
+        val rot=angle;val mirror=captureMirror;val imp=imported;val crop=capturedCrop;val motion=stabilized
         val version=++draftVersion
         worker.execute{
             if(version!=draftVersion)return@execute
@@ -1243,7 +1415,12 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                         out.writeInt(crop?.left?:-1);out.writeInt(crop?.top?:-1)
                         out.writeFloat(crop?.scale?:1f);out.writeUTF("")
                         val payload=g.toByteArray()
-                        out.writeInt(payload.size);out.write(payload);out.writeInt(bytes.size);out.write(bytes);out.flush()
+                        out.writeInt(payload.size);out.write(payload);out.writeInt(bytes.size);out.write(bytes)
+                        if(motion!=null){
+                            out.writeFloat(motion.left);out.writeFloat(motion.top)
+                            out.writeFloat(motion.right);out.writeFloat(motion.bottom)
+                        }
+                        out.flush()
                         draftFile.finishWrite(stream)
                     }catch(e:Throwable){draftFile.failWrite(stream);throw e}
                     draftBase=java.lang.ref.WeakReference(bytes);draftHash=bytes.contentHashCode()
@@ -1268,11 +1445,12 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     }
                     val data=ByteArray(input.readInt().also{require(it in 1..64000000)})
                     input.readFully(data)
+                    val motion=if(input.available()>=16)RectF(input.readFloat(),input.readFloat(),input.readFloat(),input.readFloat()) else null
                     val edit=readEdit(if(prefs.getInt("draftKey",0)==data.contentHashCode())prefs.getString("lastGrade",initial)!! else initial)
                     runOnUiThread{
                         busy=false
                         if(!isDestroyed&&active){
-                            captureMirror=mirror;capturedCrop=if(x<0)null else Crop(x,y,0f,scale)
+                            stabilized=motion;captureMirror=mirror;capturedCrop=if(x<0)null else Crop(x,y,0f,scale)
                             restoring=edit;capturedLook=Grade();latest=null;latestGrade=null
                             openPhoto(data,rot,imp)
                         }
@@ -1356,7 +1534,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val limit=(Runtime.getRuntime().maxMemory()/24).coerceAtMost(13000000)
         val s=min(1.0,sqrt(limit.toDouble()/inputWidth/inputHeight))
         val landscape=inputWidth>inputHeight&&angle%180!=0
-        val crop=capturedCrop?.scale?:1f
+        val crop=stabilized?.width()?:capturedCrop?.scale?:1f
         val width=(((if(landscape)inputHeight else inputWidth)*s).toInt()*crop).toInt().coerceAtLeast(1)
         val height=(((if(landscape)inputWidth else inputHeight)*s).toInt()*crop).toInt().coerceAtLeast(1)
         val (w,h)=frameGeometry(width,height,grade.framing)

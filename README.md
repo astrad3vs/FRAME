@@ -1,6 +1,16 @@
-# FRAME v0.17 · Android preview
+# FRAME v0.18 · Android preview
 
 **[Download FRAME 0.17 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.17/FRAME-0.17.apk)** · Signed APK · Android 10+
+
+## Build 20 · Capture modes and steadier zoom
+
+Tap **More** in the camera strip. The active mode replaces More. Tap its name to choose another mode or Photo to return.
+
+- **Master** opens the live manual controls. **Light trails** requests ISO 50 and 0.4 seconds within sensor limits. It disables stabilization for intentional motion. Use Pro to change the exposure.
+- **Portrait**, **Landscape**, **Street** and **Night** use supported camera scenes plus editable colour adjustments. **Macro** biases adjustable focus toward close subjects. These modes do not add a physical lens or synthesize depth blur.
+- **Video** and **Cinema** record H.264 MP4 to Movies/FRAME. Cinema requests 24 fps when exposed by the camera. Tap Muted to opt into microphone audio before recording. Still presets and masks do not apply to video. Stop recording before changing modes.
+- Hold the white zoom reading outside Scout for a logarithmic dial. Millimetres are approximate full-frame equivalents. At high zoom the inset shows a frozen reference captured before zooming when available. Tap it to hide it.
+- Supported cameras request optical stabilization or electronic video stabilization. Rear stills additionally use a gyro-driven crop above 1.5× when available. The preview correction and edited image share the same window. Up to 14% of each dimension is reserved, with a corresponding reduction in requested sensor zoom. Original JPEG exports preserve the wider camera image. Scout and light trails skip the gyro crop. Physical devices vary.
 
 ## Build 19 · Live Pro controls, Scout fixes and glass styling
 
