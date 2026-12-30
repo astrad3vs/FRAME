@@ -1,6 +1,6 @@
 # FRAME v0.16 · Android preview
 
-**[Download the previous signed build (0.15)](https://github.com/astrad3vs/FRAME/releases/download/v0.15/FRAME-0.15.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.16 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.16/FRAME-0.16.apk)** · Signed APK · Android 10+
 
 ## Build 18 · Viewfinder and camera zoom
 
