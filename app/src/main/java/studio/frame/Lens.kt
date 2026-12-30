@@ -41,6 +41,9 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
     var minimum=1f
     var flashAvailable=false
     var torch=false
+    private var ratioSupported=false
+    private var ratioRequest=false
+    private var digitalLimit=1f
     var maximum=1f
     var mega=0f
     var zoom=1f
@@ -54,7 +57,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             p.set(CaptureRequest.SENSOR_SENSITIVITY,iso)
         }else if(compensation!=null)p.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev)
         if(torch)p.set(CaptureRequest.FLASH_MODE,CaptureRequest.FLASH_MODE_TORCH)
-        if(Build.VERSION.SDK_INT>=30&&zoom<1f)p.set(CaptureRequest.CONTROL_ZOOM_RATIO,zoom)
+        if(Build.VERSION.SDK_INT>=30&&ratioRequest)p.set(CaptureRequest.CONTROL_ZOOM_RATIO,zoom)
         else crop?.let{p.set(CaptureRequest.SCALER_CROP_REGION,it)}
         spot?.let {
             val zone=arrayOf(android.hardware.camera2.params.MeteringRectangle(it,900))
@@ -74,9 +77,14 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             180->1-u to 1-y
             else->u to y
         }
+        if(!z.isFinite())return false
+        val priorRatio=ratioRequest
         zoom=z.coerceIn(minimum,maximum)
-        val w=(full.width()/maxOf(zoom,1f)).toInt()/2*2
-        val h=(full.height()/maxOf(zoom,1f)).toInt()/2*2
+        // Ratio requests use the full post-zoom metering coordinate system.
+        ratioRequest=ratioSupported && !(offset && freeform && zoom in 1f..digitalLimit)
+        val cropZoom=if(ratioRequest)1f else maxOf(zoom,1f)
+        val w=(full.width()/cropZoom).toInt()/2*2
+        val h=(full.height()/cropZoom).toInt()/2*2
         val cx=if(freeform&&offset)nx else .5f
         val cy=if(freeform&&offset)ny else .5f
         val left=(full.left+cx*full.width()-w/2).toInt().coerceIn(full.left,full.right-w)
@@ -92,7 +100,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             session!!.setRepeatingRequest(p.build(),null,handler)
             true
         }catch(e:Exception){
-            crop=previous;zoom=previousZoom;spot=previousSpot;false
+            ratioRequest=priorRatio;crop=previous;zoom=previousZoom;spot=previousSpot;false
         }
     }
     private fun fail() { if(!closed) { close();status("Camera unavailable. Switch lenses or reopen the shoot.") } }
@@ -120,8 +128,11 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             canMeter=(info[CameraCharacteristics.CONTROL_MAX_REGIONS_AE]?:0)>0
             freeform=info[CameraCharacteristics.SCALER_CROPPING_TYPE]==CameraCharacteristics.SCALER_CROPPING_TYPE_FREEFORM
             flashAvailable=info[CameraCharacteristics.FLASH_INFO_AVAILABLE]==true
-            if(Build.VERSION.SDK_INT>=30)minimum=info[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]?.lower?.coerceIn(.1f,1f)?:1f
-            maximum=(info[CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM]?:1f).coerceIn(1f,4f)
+            val range=if(Build.VERSION.SDK_INT>=30)info[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE] else null
+            digitalLimit=info[CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM]?.takeIf{it.isFinite()&&it>=1f}?:1f
+            ratioSupported=range!=null && range.lower>0f && range.lower<=1f && range.upper.isFinite() && range.upper>=1f
+            minimum=if(ratioSupported)range!!.lower else 1f
+            maximum=if(ratioSupported)range!!.upper else digitalLimit
             val modes=info[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES] ?: intArrayOf()
             af=if(4 in modes) 4 else 0
             val map=info[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]!!

@@ -50,3 +50,19 @@ object Scout {
         return if(centre!=null&&short.first().rating-centre.rating<.035f)centre else short.first()
     }
 }
+
+
+// Reserve one spot for the current ratio, which also resets to 1x.
+fun zoomStops(low:Float,high:Float):List<Float>{
+    val stops=mutableListOf<Float>()
+    if(low<1f)stops+=low
+    val middle=when {
+        high>8f -> listOf(2f,4f,8f)
+        high>4f -> listOf(2f,4f)
+        high>2f -> listOf(1.5f,2f)
+        else -> listOf(1.5f)
+    }
+    stops+=middle.filter{it*1.08f<high}
+    if(high>1f)stops+=high
+    return stops
+}

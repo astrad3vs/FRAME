@@ -14,12 +14,14 @@ fun Main.expandCrop(view:TextureView,crop:Crop){
     val matrix=Matrix()
     val x=crop.left.toFloat()/W;val y=crop.top.toFloat()/H
     lens?.aim(lens?.zoom?:1f,x+crop.scale/2,y+crop.scale/2)
-    tip.text="Take the photo  ·  Tap to return"
-    zoomLabel.text=java.lang.String.format(java.util.Locale.US,"%.2f×",zoom*(lens?.zoom?:1f))
+    tip.text="TAKE THE PHOTO  ·  Tap to return"
+    updateZoom()
     zoomAnimation=ValueAnimator.ofFloat(0f,1f).apply{
-        duration=520;interpolator=PathInterpolator(.2f,.7f,.2f,1f)
+        duration=610;interpolator=PathInterpolator(.2f,.7f,.2f,1f)
         addUpdateListener{
             val f=it.animatedValue as Float
+            // The moving window touches the same image pixels through the entire zoom.
+            finder.expansion=f;finder.invalidate()
             val z=1+(zoom-1)*f
             matrix.setScale(z,z)
             matrix.postTranslate(-x*zoom*view.width*f,-y*zoom*view.height*f)

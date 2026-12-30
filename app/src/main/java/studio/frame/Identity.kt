@@ -6,19 +6,20 @@ import android.view.*
 import android.widget.*
 import kotlin.math.*
 
-const val SURFACE=0xff191918.toInt()
-const val RAISED=0xff252522.toInt()
-const val CHOSEN=0xff403422.toInt()
+const val SURFACE=0xff141416.toInt()
+const val RAISED=0xff232326.toInt()
+const val CHOSEN=0xff36312a.toInt()
 fun Main.surface(color:Int=SURFACE,radius:Int=18)=pill(color).apply{
     cornerRadius=dp(radius).toFloat()
-    setStroke(1,0x1cffffff)
+    if(color==SURFACE)colors=intArrayOf(0xff1d1d20.toInt(),0xff111113.toInt())
+    setStroke(maxOf(1,dp(1)),0x22ffffff)
 }
 fun Main.section(title:String)=label(title.uppercase(),12,sand,true).apply{
     setPadding(dp(6),0,0,0);typeface=Typeface.create("sans-serif-medium",0)
 }
 fun Main.entry(title:String,action:()->Unit)=row().apply{
     contentDescription=title
-    background=surface(SURFACE,12)
+    background=surface(SURFACE,25);pressMotion(this)
     setPadding(dp(16),0,dp(14),0)
     slot(label(title,15,cream,true),50)
     addView(label("›",24,sand),dp(20),dp(46))
@@ -91,8 +92,8 @@ class Dawn(ctx:Context):View(ctx){
 
 // An active instrument is marked by position as well as colour.
 fun Main.indicator(active:Boolean)=android.graphics.drawable.LayerDrawable(arrayOf(
-    pill(if(active)MINT else Color.TRANSPARENT)
-)).apply{setLayerGravity(0,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL);setLayerSize(0,dp(24),dp(3))}
+    pill(if(active)0x2cffffff else Color.TRANSPARENT)
+)).apply{setLayerInset(0,dp(1),dp(5),dp(1),dp(5))}
 
 fun Main.pressMotion(v:View){
     if(!android.animation.ValueAnimator.areAnimatorsEnabled())return

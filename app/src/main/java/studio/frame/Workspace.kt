@@ -124,7 +124,7 @@ fun Main.sheet(title:String,content:LinearLayout.(Dialog)->Unit){
     dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val panel=row(true)
     panel.setPadding(dp(18),dp(10),dp(18),dp(22))
-    panel.background=surface(SURFACE,24)
+    panel.background=surface(SURFACE,30)
     panel.slot(handle(),18)
     panel.slot(row().apply{
         slot(label(title,21,WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END},58)
@@ -136,7 +136,7 @@ fun Main.sheet(title:String,content:LinearLayout.(Dialog)->Unit){
     dlg.show()
     if(android.animation.ValueAnimator.areAnimatorsEnabled()){
         panel.translationY=dp(38).toFloat();panel.alpha=.45f
-        panel.animate().alpha(1f).translationY(0f).setDuration(195).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        panel.animate().alpha(1f).translationY(0f).setDuration(290).setInterpolator(android.view.animation.PathInterpolator(.16f,.84f,.24f,1f)).start()
     }
 }
 

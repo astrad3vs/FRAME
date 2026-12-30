@@ -43,10 +43,16 @@ public class Layout7 {
         if(!m.getPage().equals("live"))throw new AssertionError("guest");
         m.setCameraGranted(true);m.live();settle();
         View root=m.getWindow().getDecorView();
-        shot(root,"Camera14");
+        shot(root,"Camera18");
         tap(root,"Scout");settle();
         var texture=(TextureView)tree(root).stream().filter(v->v instanceof TextureView).findFirst().get();
+        if(!m.getZoomLabel().performLongClick())throw new AssertionError("Scout crop menu");
+        var cropMenu=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        tap(cropMenu.getWindow().getDecorView(),"2× crop");settle();
+        if(m.getFinder().getProposal().getScale()!=.5f)throw new AssertionError("Scout crop size");
+        if(!m.getZoomLabel().getText().toString().equals("1×"))throw new AssertionError("crop changed camera readout");
         m.getFinder().setProposal(new Crop(18,24,1f,.7f));
+        shot(root,"Scout18");
         for(int action:new int[]{0,1})texture.dispatchTouchEvent(MotionEvent.obtain(0,1,action,texture.getWidth()/2f,texture.getHeight()/2f,0));
         settle();
         if(!m.getFinder().getExpanded())throw new AssertionError("Scout zoom");

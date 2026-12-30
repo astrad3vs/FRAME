@@ -249,6 +249,21 @@ class ToneCanvas(val main:Main,val wheel:Int,val onEdit:(Grade,Boolean)->Unit,va
 }
 
 class PhotoView(ctx:Context,val original:Bitmap):ImageView(ctx){
+    private val edge=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+        color=0xdfffffff.toInt()
+        strokeWidth=resources.displayMetrics.density*1.35f
+        style=Paint.Style.STROKE
+    }
+    private val boundary=RectF()
+    override fun onDraw(canvas:Canvas){
+        super.onDraw(canvas)
+        val pic=drawable?:return
+        if(scaleX>1.001f)return
+        boundary.set(pic.bounds)
+        imageMatrix.mapRect(boundary)
+        boundary.inset(edge.strokeWidth/2,edge.strokeWidth/2)
+        canvas.drawRect(boundary,edge)
+    }
     var pick:((Int)->Unit)?=null
     var developed:Bitmap=original
     var scrub:((Float,Float,Boolean)->Unit)?=null

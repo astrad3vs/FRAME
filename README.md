@@ -1,6 +1,16 @@
-# FRAME v0.15 · Android preview
+# FRAME v0.16 · Android preview
 
-**[Download FRAME 0.15 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.15/FRAME-0.15.apk)** · Signed APK · Android 10+
+**[Download the previous signed build (0.15)](https://github.com/astrad3vs/FRAME/releases/download/v0.15/FRAME-0.15.apk)** · Signed APK · Android 10+
+
+## Build 18 · Viewfinder and camera zoom
+
+Tap a mode across the top of the photo or swipe between Photo, Director and Scout. The left grid icon opens composition guides. The illustrated circle opens Film. Use the timer for quick controls and the white shutter to take a photo.
+
+**Camera zoom** uses the range exposed by the selected front or rear Camera2 device. Android 11 and later use the zoom ratio range when available. Android 10 and cameras without that range use the reported digital crop limit. Pinch for intermediate values or tap a shortcut for the exact wide or maximum setting. Tap the white reading to reset. Some phones reserve extra lenses or higher zoom for the manufacturer's camera. Digital zoom can reduce detail.
+
+**Scout** shows an animated rim during the scan. Drag the bright window to position it. Tap it or the hint to expand it, then tap the photo to return. Hold the white zoom reading to choose a separate digital crop. The reading always indicates camera zoom. The crop is applied on top of it. Moving to another zoom rescans the scene.
+
+The frame, lettering and controls are preview overlays. They stay out of the saved JPEG.
 
 ## Build 17 · Independent mask editing and multipoint curves
 
@@ -44,7 +54,7 @@ Use Save current edits to keep a named preset locally. Edit lets you rename it, 
 ## Build 11 · Camera and studio
 Swipe between Photo, Director and Scout. Timer cycles through off, 3 and 10 seconds. Grid recalls the last guide. Level works independently. Tap to focus in Photo or Director and slide beside the focus point when exposure compensation is supported. Pro appears on compatible lenses. Setting ISO or shutter switches both to manual until restored.
 
-In Scout, the bright window is the saved crop. Tap 1.5×, 2× or 3× and drag inside it to recompose. Swipe outside the window to change modes. Tap Rescan to return to automatic framing. These are digital crops. Tap the active film again to change strength.
+In Scout, the bright window is the saved crop. Hold the white zoom reading for crop sizes and drag inside the window to recompose. Swipe outside the window to change modes. Tap Rescan to return to automatic framing. These are digital crops. Tap the active film again to change strength.
 
 Drag the editor handle down to hide controls or up to expand. Swipe vertically on the unzoomed image to select a setting and horizontally to adjust it in Light, Colour, Mixer or Detail. Curves and colour wheels retain their own controls. Long-press Undo for history or open the three-dot Studio sheet for history, copy/paste, framing and spot removal. Copy carries colour and film settings across photos. Spot removal blends neighbouring pixels for small blemishes. Build 17 keeps brush marks through crop changes.
 
@@ -93,7 +103,7 @@ The second script regenerates CropWeights.kt. Compile checks/CropParity.kt with 
 
 ## New in 0.5
 
-- The camera has quick 1.5×, 2× and 3× digital zoom buttons where supported. Tap the gold value to reset.
+- Camera zoom shortcuts adapt to the active camera. Tap the white value to reset.
 - **Film** now offers four adjustable interpretations of camera colour and contrast before shooting. Chrome draws on the Fujifilm X100VI, Portra on the Canon EOS R5, Coast on the Sony α7 IV and Noir on the Leica M11 Monochrom. These are creative recipes. No manufacturer profiles or optical simulation are included. Set Noir to 100 for pure monochrome. Clean removes the preset while keeping manual adjustments.
 - **Relight** adjusts a feathered circular region. Move it on the photo and change the brightness and radius. **Compare** has a draggable before/after divider.
 - **Save as…** uses the Android document picker. If gallery export fails the editor retains your changes and offers alternate destinations and a 2 MP retry for edits. The app reports a full destination only for an explicit no-space error. Unsaved edits remain in memory and can be lost if Android terminates the app.

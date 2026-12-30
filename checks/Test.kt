@@ -10,6 +10,13 @@ fun scene(x:Int,y:Int):IntArray=IntArray(W*H){
     }
 }
 fun main(){
+    check(zoomStops(1f,1f).isEmpty())
+    check(zoomStops(.5f,30f)==listOf(.5f,2f,4f,8f,30f))
+    for(low in listOf(.5f,.67f,1f))for(high in listOf(1f,1.2f,2f,3f,4f,8f,10f,100f)){
+        val keys=zoomStops(low,high)
+        check(keys.all{it in low..high} && keys==keys.distinct().sorted())
+        if(high>1)check(keys.last()==high)
+    }
     var passes=0
     fun verify(test:Boolean,name:String){
         check(test){name};passes++;println("PASS $name")

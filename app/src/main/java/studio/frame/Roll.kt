@@ -75,7 +75,22 @@ fun Main.roll(){
                 val (uri,date)=list[index]
                 title.text=java.text.SimpleDateFormat("d MMM yyyy",java.util.Locale.getDefault()).format(java.util.Date(date*1000))
                 val hero=thumbnail(index,1400,true)
+                hero.foreground=object:android.graphics.drawable.Drawable(){
+                    val line=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                        color=WHITE;style=Paint.Style.STROKE;strokeWidth=dp(2).toFloat()
+                    }
+                    override fun draw(c:Canvas){
+                        val pic=hero.drawable?:return
+                        val rect=RectF(pic.bounds)
+                        hero.imageMatrix.mapRect(rect);rect.inset(line.strokeWidth/2,line.strokeWidth/2)
+                        c.drawRect(rect,line)
+                    }
+                    override fun setAlpha(alpha:Int){line.alpha=alpha}
+                    override fun setColorFilter(filter:ColorFilter?){line.colorFilter=filter}
+                    override fun getOpacity()=PixelFormat.TRANSLUCENT
+                }
                 body.slot(hero,0,1f)
+                appear(hero)
                 var x=0f
                 hero.setOnTouchListener{_,e->
                     if(e.actionMasked==0)x=e.x
@@ -86,7 +101,9 @@ fun Main.roll(){
                 var chosen:View?=null
                 for(i in maxOf(0,index-6)..minOf(list.lastIndex,index+6)){
                     strip.addView(FrameLayout(this).apply{
-                        if(i==index){background=surface(MINT,4);chosen=this}
+                        background=surface(if(i==index)WHITE else SURFACE,12)
+                        clipToOutline=true
+                        if(i==index){chosen=this}else{scaleX=.88f;scaleY=.88f;alpha=.74f}
                         setPadding(dp(2),dp(2),dp(2),dp(2))
                         addView(thumbnail(i,144))
                         setOnClickListener{show(i)}

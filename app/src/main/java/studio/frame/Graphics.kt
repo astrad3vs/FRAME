@@ -7,8 +7,8 @@ import android.os.SystemClock
 import kotlin.math.*
 
 const val MINT=0xffffcc74.toInt()
-const val WHITE=0xfff5f1e8.toInt()
-const val INK=0xff101213.toInt()
+const val WHITE=0xfffaf9f6.toInt()
+const val INK=0xff09090a.toInt()
 
 // Aperture brackets are shared by the wordmark, the guide and the focus animation.
 fun brackets(c:Canvas,p:Paint,x:Float,y:Float,r:Float){
@@ -37,10 +37,13 @@ class Badge(context:Context,val kind:String):View(context){
         }
         when(kind){
             "mark"->{
-                val a=1f-(scaleX.coerceIn(0f,1f))
-                brackets(c,p,0f,0f,11f+6*a)
-                p.style=Paint.Style.FILL
-                c.drawCircle(0f,0f,4.3f,p)
+                val spectrum=intArrayOf(0xff84caff.toInt(),0xffb09aff.toInt(),WHITE,MINT,0xffff737e.toInt())
+                p.strokeWidth=2.8f
+                spectrum.forEachIndexed{i,color->
+                    p.color=color
+                    c.drawLine(-10f,0f,if(i==2)14f else 11f,(i-2)*5.3f,p)
+                }
+                p.color=WHITE;p.style=Paint.Style.FILL;c.drawCircle(-9f,0f,3.8f,p)
             }
             "gallery"->{
                 c.drawRoundRect(-11f,-10f,11f,10f,3f,3f,p)
@@ -95,10 +98,14 @@ class Badge(context:Context,val kind:String):View(context){
                 p.style=Paint.Style.FILL;c.drawCircle(0f,0f,2.7f,p)
             }
             "shutter"->{
-                p.strokeWidth=1.2f;p.color=MINT;c.drawCircle(0f,0f,21f,p)
-                repeat(4){c.drawArc(-21f,-21f,21f,21f,-8f,16f,false,p);c.rotate(90f)}
-                p.color=WHITE
-                p.style=Paint.Style.FILL;c.drawCircle(0f,0f,17.6f,p)
+                val x=width/(2*f)-3f
+                p.style=Paint.Style.FILL
+                p.shader=LinearGradient(0f,-20f,0f,20f,0xff242426.toInt(),0xff0b0b0c.toInt(),Shader.TileMode.CLAMP)
+                c.drawRoundRect(-x,-20f,x,20f,16f,16f,p)
+                p.shader=null;p.color=0x52ffffff;p.style=Paint.Style.STROKE;p.strokeWidth=.8f
+                c.drawRoundRect(-x,-20f,x,20f,16f,16f,p)
+                p.style=Paint.Style.FILL;p.color=WHITE
+                c.drawRoundRect(-x*.74f,-6.8f,x*.74f,6.8f,7f,7f,p)
             }
             "help"->{
                 c.drawCircle(0f,0f,11f,p);p.textAlign=Paint.Align.CENTER
@@ -118,8 +125,15 @@ class Finder(ctx:Context):View(ctx){
     var layoutId=1
         set(value){field=value;pose=GuidePose.load(positions.getString("pose$value",null));invalidate()}
     var reverse=false
+    private var foundAt=0L
     var proposal:Crop?=null
+        set(value){
+            if(value!=null&&field==null)foundAt=SystemClock.uptimeMillis()
+            field=value
+        }
+    var expansion=0f
     var expanded=false
+        set(value){field=value;if(!value)expansion=0f}
     var scanStart=0L
     var guiding=true
     var locked=false
@@ -135,20 +149,20 @@ class Finder(ctx:Context):View(ctx){
         p.style=Paint.Style.STROKE;p.strokeWidth=dp*.65f
         p.color=0x66ffffff
         if(scanStart!=0L){
-            val phase=(SystemClock.uptimeMillis()-scanStart)%1700/1700f
-            val glow=SweepGradient(w/2,h/2,intArrayOf(MINT,0xffff866a.toInt(),0xffcb93ff.toInt(),0xff76caff.toInt(),MINT),null)
+            val phase=if(android.animation.ValueAnimator.areAnimatorsEnabled())(SystemClock.uptimeMillis()-scanStart)%2600/2600f else 0f
+            val glow=SweepGradient(w/2,h/2,intArrayOf(MINT,0xffff866a.toInt(),0xffcb93ff.toInt(),0xff76caff.toInt(),0xff81efd2.toInt(),MINT),null)
             glow.setLocalMatrix(Matrix().apply{setRotate(phase*360,w/2,h/2)})
             p.shader=glow
             for(i in 10 downTo 1){
                 p.strokeWidth=i*dp*2;p.alpha=if(i==1)255 else 16
-                c.drawRoundRect(0f,0f,w,h,dp*18,dp*18,p)
+                c.drawRoundRect(dp,dp,w-dp,h-dp,dp*23,dp*23,p)
             }
-            p.shader=null;p.color=0x66ffffff;p.strokeWidth=dp*.65f;postInvalidateOnAnimation()
+            p.shader=null;p.color=0x66ffffff;p.strokeWidth=dp*.65f;if(android.animation.ValueAnimator.areAnimatorsEnabled())postInvalidateOnAnimation()
         }
-        val target=if(expanded)null else proposal
+        val target=if(expanded&&expansion>=1f)null else proposal
         c.save()
-        if(target!=null)c.translate(w*target.left/W,h*target.top/H)
-        val size=target?.scale?:1f
+        if(target!=null)c.translate(w*target.left/W*(1-expansion),h*target.top/H*(1-expansion))
+        val size=target?.let{it.scale+(1-it.scale)*expansion}?:1f
         val gw=w*size;val gh=h*size
         c.clipRect(0f,0f,gw,gh)
         c.translate(gw*pose.x,gh*pose.y)
@@ -168,18 +182,40 @@ class Finder(ctx:Context):View(ctx){
             }
         }
         target?.let{crop->
-            val x=crop.left*w/W;val y=crop.top*h/H
-            val right=x+w*crop.scale;val bottom=y+h*crop.scale
-            p.style=Paint.Style.FILL;p.color=0x99000000.toInt()
-            c.drawRect(0f,0f,w,y,p);c.drawRect(0f,bottom,w,h,p)
-            c.drawRect(0f,y,x,bottom,p);c.drawRect(right,y,w,bottom,p)
-            p.style=Paint.Style.STROKE;p.strokeWidth=dp*1.7f;p.color=MINT
-            c.drawRoundRect(x,y,right,bottom,dp*9,dp*9,p)
-            p.color=WHITE;p.strokeWidth=dp*2
-            brackets(c,p,(x+right)/2,(y+bottom)/2,dp*9)
-            p.style=Paint.Style.FILL;p.textSize=dp*13;p.color=WHITE
-            c.drawText(java.lang.String.format(java.util.Locale.US,"%.2f× crop",1f/crop.scale),x+dp*8,if(y>dp*22)y-dp*6 else y+dp*18,p)
+            val x=crop.left*w/W*(1-expansion);val y=crop.top*h/H*(1-expansion)
+            val right=x+w*size;val bottom=y+h*size
+            val age=(SystemClock.uptimeMillis()-foundAt)/520f
+            val t=if(android.animation.ValueAnimator.areAnimatorsEnabled())age.coerceIn(0f,1f) else 1f
+            val glow=if(expanded)expansion else (1-t)*(1-t)
+            val radius=min(21*dp,(right-x)*.18f)
+            val window=RectF(x,y,right,bottom)
+            if(!expanded)window.inset(-dp*7*glow,-dp*7*glow)
+            val mask=Path().apply{
+                fillType=Path.FillType.EVEN_ODD
+                addRect(0f,0f,w,h,Path.Direction.CW)
+                addRoundRect(window,radius,radius,Path.Direction.CW)
+            }
+            p.style=Paint.Style.FILL;p.color=Color.argb((142-60*glow).toInt(),3,4,10)
+            c.drawPath(mask,p)
+            p.style=Paint.Style.STROKE;p.color=Color.WHITE
+            if(expanded||t<1f){
+                for(i in 1..8){
+                    p.alpha=(glow*28).toInt();p.strokeWidth=i*dp*2
+                    c.drawRoundRect(window,radius,radius,p)
+                }
+                postInvalidateOnAnimation()
+            }
+            p.alpha=235;p.strokeWidth=dp*(1.2f+glow*2)
+            c.drawRoundRect(window,radius,radius,p)
+            if(expanded)return
+            val mx=window.centerX();val my=window.centerY()
+            p.strokeWidth=dp*1.2f;c.drawCircle(mx,my,10*dp,p)
+            p.style=Paint.Style.FILL;c.drawCircle(mx,my,2.6f*dp,p)
             return
+        }
+        if(expanded){
+            p.color=0xe6ffffff.toInt();p.style=Paint.Style.STROKE;p.strokeWidth=dp*1.6f
+            c.drawRoundRect(dp,dp,w-dp,h-dp,23*dp,23*dp,p)
         }
         // The brackets are anchored to the view. Only a small marker follows the subject.
         if(guiding){
