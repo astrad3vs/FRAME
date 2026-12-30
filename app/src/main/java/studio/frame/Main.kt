@@ -97,6 +97,12 @@ class Main:Activity(),SensorEventListener {
     private var learned=false
     private var neutralAuto=Grade()
     private var naturalAuto=Grade()
+    private var filmAuto=Grade()
+    private fun autoResult(old:Grade,source:Grade=autoValues,amount:Int=100):Grade{
+        if(amount==0)return Grade(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots,masks=old.masks)
+        return source.balanceFilm(old.stock,old.mix).autoAmount(amount)
+            .copy(framing=old.framing,spots=old.spots,masks=old.masks)
+    }
     private val learning get()=prefs.getBoolean("learning",false)
     private fun taste()=Taste(prefs.getString("taste","").orEmpty())
     private fun refreshAuto(){
@@ -1289,8 +1295,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 val ranked=scores.size==candidates.size
                 naturalAuto=if(ranked)chooseGrade(candidates,scores) else baseGrade
                 val strength=woodlandAmount(p,144,objects.any{it.face||it.name=="person"||it.area>.12f})
-                neutralAuto=if(strength>0)Grade(woodland=strength) else naturalAuto
-                Triple(image,if(strength>0)"Woodland · Cool shade and warm light" else if(neutralAuto==Grade())"Original tones retained" else if(report.map!=null)"Local light and colour applied" else stats.summary,report.notes)
+                val rankedBase=if(naturalAuto==Grade())baseGrade else naturalAuto
+                val print=printGrade(p,rankedBase,objects.any{it.face||it.name=="person"})
+                filmAuto=proofPrint(rgb,224,print,baseGrade)
+                neutralAuto=if(strength>0)Grade(woodland=strength) else filmAuto
+                Triple(image,if(strength>0)"Woodland · Cool shade and warm light" else "Film print  ·  Tap Auto again to tune",report.notes)
             }.getOrNull()
             runOnUiThread{
                 if(!isDestroyed){
@@ -1743,7 +1752,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     slot(button("Apply Auto",true){
                         dlg.dismiss()
                         val old=grade
-                        grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots,masks=old.masks)
+                        grade=autoResult(old)
                         remember(old);editMode=1;mode=0;review()
                     },52)
                 }
@@ -1758,7 +1767,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             addView(navigation)
         },52)
         if(mode!=0){
-            special(mode,r,pane,image,hist,base,auto={val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots,masks=old.masks);remember(old);editMode=1;review()})
+            special(mode,r,pane,image,hist,base,auto={val old=grade;grade=autoResult(old);remember(old);editMode=1;review()})
             return
         }
         if(grade.woodland>0){
@@ -1777,7 +1786,33 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }.apply{textSize=14f;setTextColor(MINT)},48)
         }else if(editMode==1)r.slot(status,32)
         val autoButton=button(if(learning)"✦  My Auto" else "✦  Auto"){
-            val old=grade;grade=autoValues.copy(stock=old.stock,mix=old.mix,framing=old.framing,spots=old.spots,masks=old.masks);remember(old);editMode=1;review()
+            val old=grade
+            if(editMode!=1){
+                grade=autoResult(old);remember(old);editMode=1;review()
+            }else sheet("Auto colour"){dialog->
+                var source=autoValues
+                var amount=100
+                val name=label(if(source.woodland>0)"Woodland" else "Film print",16,MINT)
+                fun show(){
+                    grade=autoResult(old,source,amount)
+                    render(image,base,hist,36)
+                }
+                slot(name,34)
+                slot(row().apply{
+                    fun choice(title:String,recipe:Grade){
+                        slot(button(title){source=recipe;name.text=title;show()}.apply{textSize=14f},48)
+                    }
+                    choice("Natural",naturalAuto)
+                    choice("Film print",filmAuto)
+                    if(autoValues.woodland>0||learning)choice(if(learning)"My Auto" else "Woodland",autoValues)
+                },52)
+                slot(dial("Strength",100,0,100,{"$it%"}){amount=it;show()},78)
+                slot(button("Cancel"){grade=old;dialog.dismiss()},48)
+                dialog.setOnDismissListener{
+                    if(old!=grade){remember(old);editMode=2}
+                    review()
+                }
+            }
         }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(CHOSEN)}
         val tools=row().apply{background=surface(SURFACE,26);layoutParams=ViewGroup.LayoutParams(-2,-2)}
         fun item(icon:View,name:String,on:Boolean)=row(true).apply{

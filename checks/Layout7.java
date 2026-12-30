@@ -152,7 +152,9 @@ public class Layout7 {
         tap(root,"Presets");settle();tap(dialog(),"Blue hour");settle();
         if(!"Blue hour".equals(m.getPrefs().getString("activePreset","")))throw new AssertionError("camera preset");
         tap(root,"Presets");settle();tap(dialog(),"Normal");settle();
-        m.setPreview(BitmapFactory.decodeFile("test.jpg"));
+        m.openPhoto(java.nio.file.Files.readAllBytes(new File("test.jpg").toPath()),0,true);
+        m.getWorker().submit(()->{}).get();settle();
+        if(m.getPreview()==null)throw new AssertionError("photo analysis");
         m.setMode(0);m.review();settle();
         tap(root,"Masks");settle();
         for(String kind:new String[]{"Radial","Linear","Linear","Brush"}){
@@ -186,6 +188,12 @@ public class Layout7 {
         if(!help.isShowing())throw new AssertionError("Help");
         tap(help.getWindow().getDecorView(),"Apply Auto");settle();
         if(help.isShowing())throw new AssertionError("Apply Auto");
+        var initialAuto=m.getGrade();
+        tap(root,"Auto");settle();
+        tap(dialog(),"Film print");settle();
+        if(m.getGrade().getCurves().isEmpty())throw new AssertionError("print curve");
+        tap(dialog(),"Cancel");settle();
+        if(!m.getGrade().equals(initialAuto))throw new AssertionError("Auto cancel");
         m.setGroup(2);m.review();settle();
         tap(root,"Red");settle();
         if(m.getChannel()!=1)throw new AssertionError("red channel");

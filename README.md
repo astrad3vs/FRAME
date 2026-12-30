@@ -1,6 +1,14 @@
-# FRAME v0.19 · Android preview
+# FRAME v0.20 · Android preview
 
-**[Download FRAME 0.19 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.19/FRAME-0.19.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.20 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.20/FRAME-0.20.apk)** · Signed APK · Android 10+
+
+## Build 22 · Auto colour
+
+Tap **Auto** to grade a photo. Tap again to preview **Natural** or **Film print**, drag Strength, and choose Done or Cancel. Auto replaces global adjustments and keeps the current film, crop, spots and masks. Use Undo to return to the previous grade.
+
+FRAME estimates exposure in linear light, measures near-neutral colours across three tonal ranges and checks the rendered result for clipped channels. Film print adds an editable tone curve and restrained colour separation. A grey ramp estimates how much cast the selected film introduces. The strength slider scales the Auto correction independently of film intensity.
+
+This is an original offline implementation inspired by [FilmForge](https://github.com/sobbify/filmforge). It uses FRAME’s existing on-device ranking and processing. It does not reproduce FilmForge’s stocks, crystal simulation or halation. Woodland remains available for forest scenes.
 
 ## Build 21 · Live mode previews and capture controls
 

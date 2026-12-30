@@ -15,8 +15,8 @@ android {
         applicationId 'studio.frame.director.preview4'
         minSdk 29
         targetSdk 35
-        versionCode 21
-        versionName "0.19"
+        versionCode 22
+        versionName "0.20"
     }
 }
 dependencies { implementation 'com.google.ai.edge.litert:litert:1.4.0' }

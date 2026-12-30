@@ -102,7 +102,8 @@ fun main(){
     repeat(4){i->
         val x=30+i*10;val y=44+i*12
         val s=d.process(scene(x,y))
-        verify(s.point!=null&&abs(s.point.x-x)<=6&&abs(s.point.y-y)<=6&&!s.ready,"Pan $i without premature zoom")
+        val panPoint=s.point
+        verify(panPoint!=null&&abs(panPoint.x-x)<=6&&abs(panPoint.y-y)<=6&&!s.ready,"Pan $i without premature zoom")
     }
     val centre=scene(60,80)
     repeat(3){verify(!d.process(centre).ready,"Require steady hold $it")}
@@ -187,6 +188,17 @@ fun main(){
     verify(framingZoom(5.8f,5.2f,1.4f)==1f,"Avoid lower-rated crop")
     verify(framingZoom(5.1f,5.6f,1.35f)==1.35f,"Choose higher-rated crop within limit")
     val base=Grade()
+    val ramp22=IntArray(900){(it%3+1)*0x404040 or (255 shl 24)}
+    fun grade22(p:IntArray)=printGrade(p,analyse(p,30).grade,false)
+    val mono22=grade22(ramp22)
+    verify(Develop(mono22).render(ramp22,30,30,0,0,30).all{red(it)==green(it)&&green(it)==blue(it)},"Auto keeps monochrome neutral")
+    verify(grade22(ramp22.map{it+0x080000-8}.toIntArray())[6]<0,"Warm cast correction")
+    verify(grade22(ramp22.map{it+0x000900}.toIntArray())[7]>0,"Green cast correction")
+    verify(grade22(IntArray(900){if(it%4==0)0xfffafafa.toInt() else 0xff181818.toInt()})[0]<=0,"Protect bright sky over shadows")
+    verify((1..255).all{val c=ToneSpline(mono22,0);c.at(it/255f)>c.at((it-1)/255f)},"Print curve is monotone")
+    verify(mono22.balanceFilm(2,90).v.drop(52).any{it!=0},"Film gray patch compensation")
+    verify(mono22.balanceFilm(2,0).v==mono22.v,"Film off leaves channels intact")
+    verify(mono22.autoAmount(0).curves.flatten().all{it.x==it.y},"Auto strength resets curve")
     val opts=alternatives(base)
     verify(opts.distinct().size==4,"Four distinct auto candidates")
     verify(chooseGrade(opts,listOf(5f,5.01f,4f,4f))==base,"Ignore tiny grading differences")
