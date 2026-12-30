@@ -13,13 +13,15 @@ fun controls(group:Int,band:Int)=when(group){
 }
 fun minimum(i:Int)=when(i){13,14,15,16,18,21,46,47,51->0;else->-100}
 fun maximum(i:Int)=if(i==13||i==15||i==46)359 else 100
-val stocks=listOf("Clean","Chrome","Portra","Coast","Noir")
-val inspirations=listOf("Original colour","Fujifilm X100VI  ·  Muted greens","Canon EOS R5  ·  Warm skin","Sony α7 IV  ·  Cool shadows","Leica M11 Monochrom  ·  Silver grain")
+val stocks=listOf("Clean","Chrome","Portra","Coast","Noir","Ember","Dune")
+val inspirations=listOf("Original colour","Fujifilm X100VI  ·  Muted greens","Canon EOS R5  ·  Warm skin","Sony α7 IV  ·  Cool shadows","Leica M11 Monochrom  ·  Silver grain","Ember 800  ·  Amber glow, cool shade","Dune 160  ·  Soft daylight, sandy greens")
 private val styles=listOf(emptyMap(),
     mapOf(1 to 19,2 to -32,3 to 8,5 to 17,6 to 6,9 to -19,13 to 187,14 to 23,15 to 42,16 to 19,32 to -28,21 to 18),
     mapOf(0 to 6,1 to -5,2 to -29,3 to 21,6 to 15,7 to 7,8 to 12,15 to 35,16 to 23,27 to 11,19 to -13),
     mapOf(1 to 25,2 to -23,5 to -11,6 to -10,8 to 21,13 to 202,14 to 27,15 to 44,16 to 16,37 to -19,38 to 25,19 to 22),
-    mapOf(1 to 38,2 to -19,3 to 10,5 to -18,9 to -100,19 to 28,20 to 33,21 to 42))
+    mapOf(1 to 38,2 to -19,3 to 10,5 to -18,9 to -100,19 to 28,20 to 33,21 to 42),
+    mapOf(1 to 16,2 to -34,3 to 9,5 to -6,9 to -8,13 to 196,14 to 17,15 to 30,16 to 14,21 to 24,38 to 12),
+    mapOf(1 to -6,2 to -27,3 to 8,5 to 14,6 to 10,7 to 4,9 to -8,21 to 12,31 to -18,32 to -26,15 to 45,16 to 9))
 data class Grade(val v:List<Int> = List(labels.size){0},val stock:Int=0,val mix:Int=85,
     val x:Int=50,val y:Int=50,val radius:Int=38,val power:Int=0,val lighting:LightMap?=null,val framing:Framing=Framing(),val spots:List<Dab> = emptyList(),val woodland:Int=0,val masks:List<Mask> = emptyList(),val curves:Channels = emptyList()){
     operator fun get(i:Int)=v.getOrElse(i){0}
@@ -219,10 +221,26 @@ class Develop(settings:Grade,private val field:Woodland?=null){
                 val v=1-vg*(dx*dx+dy*dy)
                 r*=v;a*=v;b*=v
             }
+            // A small warm fringe around light sources. The export includes a
+            // three-pixel neighbourhood even with the local-adjustment pass.
+            if(g.stock==5&&g.mix>0&&lum<215&&x>=3&&x<w-3&&y>=3&&y<height-3){
+                var energy=0
+                for(radius in 1..3){
+                    val a1=maxOf(0,luma(p[i-radius])-204)+maxOf(0,luma(p[i+radius])-204)
+                    val a2=maxOf(0,luma(p[i-radius*w])-204)+maxOf(0,luma(p[i+radius*w])-204)
+                    energy+=(a1+a2)*(4-radius)
+                }
+                val halo=min(30f,energy*.086f)*g.mix*.01f*(1-lum/215f)
+                r+=halo;a+=halo*.29f;b+=halo*.08f
+            }
             if(grain!=0f){
                 var seed=(y*w+x)*0x45d9f3b
                 seed=(seed xor (seed ushr 16))*0x45d9f3b
-                val noise=((seed ushr 16)/32768f-1)*grain
+                val density=if(g.stock==5||g.stock==6){
+                    val t=lum/255f
+                    .24f+3.6f*t*(1-t)
+                }else 1f
+                val noise=((seed ushr 16)/32768f-1)*grain*density
                 r+=noise;a+=noise;b+=noise
             }
             for(layer in layers){

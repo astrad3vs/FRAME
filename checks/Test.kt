@@ -215,10 +215,16 @@ fun main(){
     verify(restored.predict(descriptor,base.adjusted(6,95))[6]==100,"Personalization respects slider limits")
     verify(Taste("invalid").predict(descriptor,base)==base,"Invalid history fallback")
     fun paint(g:Grade)=Develop(g).render(palette,W,H,0,0,H)
-    for(i in 1..4){
+    for(i in 1 until stocks.size){
         verify(!paint(Grade(stock=i)).contentEquals(palette),"Camera look $i")
         verify(paint(Grade(stock=i,mix=0)).contentEquals(palette),"Zero strength $i")
     }
+    val lights23=IntArray(W*H){if(it/W==96&&it%W in 35..70)-1 else 0xff171717.toInt()}
+    val ember23=Develop(Grade(stock=5,mix=100))
+    val full23=ember23.render(lights23,W,H,0,0,H)
+    val strips23=ember23.render(lights23,W,H,0,0,96)+ember23.render(lights23.copyOfRange(90*W,W*H),W,H,96,6,H-96)
+    verify(strips23.contentEquals(full23),"Halation across export strips")
+    verify(red(full23[95*W+50])>red(full23[90*W+50]),"Ember glows near bright edges")
     verify(paint(Grade(stock=4,mix=100)).all{red(it)==blue(it)&&blue(it)==green(it)},"Silver monochrome")
     val spotLight=paint(Grade(power=70))
     verify(spotLight[0]==palette[0]&&spotLight[80*W+60]!=palette[80*W+60],"Selective relighting")

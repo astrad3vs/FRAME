@@ -29,7 +29,7 @@ class Badge(context:Context,val kind:String):View(context){
     override fun onDraw(c:Canvas){
         c.save()
         c.translate(width*.5f,height*.5f)
-        val f=min(width,height)/48f
+        val f=min(width,height)/if(kind=="shutter")56f else 48f
         c.scale(f,f)
         p.color=if(lit)MINT else WHITE
         p.style=Paint.Style.STROKE;p.strokeWidth=1.7f;p.strokeCap=Paint.Cap.ROUND
@@ -105,9 +105,10 @@ class Badge(context:Context,val kind:String):View(context){
                 c.drawCircle(0f,0f,22f,p);p.shader=null
                 repeat(32){i->
                     p.color=if(i%4==0)MINT else 0x75ffffff
-                    c.drawLine(26f,0f,if(i%4==0)30f else 27f,0f,p);c.rotate(11.25f)
+                    c.drawLine(24f,0f,if(i%4==0)27f else 25f,0f,p);c.rotate(11.25f)
                 }
                 p.style=Paint.Style.FILL
+                p.alpha=255
                 if(video){
                     p.color=0xffff535a.toInt()
                     if(recording)c.drawRoundRect(-9f,-9f,9f,9f,3f,3f,p) else c.drawCircle(0f,0f,18f,p)

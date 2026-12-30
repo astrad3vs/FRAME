@@ -1,6 +1,13 @@
-# FRAME v0.20 · Android preview
+# FRAME v0.21 · Android preview
 
-**[Download FRAME 0.20 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.20/FRAME-0.20.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.21 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.21/FRAME-0.21.apk)** · Signed APK · Android 10+
+
+## Build 23 · Camera controls and film
+
+- The mode strip sits below the viewfinder. Tap the focus hint in Photo or use the controls icon to swap the strip for quick controls. Tap the hint again, Done, the controls icon, Back or the viewfinder to restore the strip. Director and Scout keep their own guidance actions.
+- Hold the viewfinder in Photo or a styled still mode to see the feed without the colour preview. Release to restore the preview. This does not reset your film choice, change hardware exposure or remove composition guides.
+- Two new original looks join the film picker. Ember gives bright edges a subtle warm glow and cooler shadows. Dune gives daylight photos softer contrast and muted greens. Both vary grain with brightness. The preview approximates colour. The editor and exported edit render the full effect.
+- The editor uses one dark tool surface, gold selection markers and a graduated slider. Film thumbnails have a selection border and a second tap reveals strength.
 
 ## Build 22 · Auto colour
 

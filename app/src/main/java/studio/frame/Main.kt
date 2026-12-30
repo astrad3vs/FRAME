@@ -25,6 +25,7 @@ class Main:Activity(),SensorEventListener {
     var lens:Lens?=null
     var front=false
     var scouting=false
+    private var closeQuick:(()->Unit)?=null
     private var specialMode=""
     private val videoMode get()=specialMode=="Video"||specialMode=="Cinema"
     private var sound=false
@@ -197,9 +198,9 @@ class Main:Activity(),SensorEventListener {
     fun root(name:String):LinearLayout {
         release();page=name
         val r=row(true)
-        val inset=dp(if(name=="live"||name=="review")4 else 10);r.setPadding(inset,0,inset,dp(6))
+        val inset=dp(if(name=="live"||name=="review")0 else 12);r.setPadding(inset,0,inset,dp(6))
         val frame=FrameLayout(this)
-        frame.setBackgroundColor(ink);glass(frame)
+        frame.setBackgroundColor(0xff090a0c.toInt());if(name!="review")glass(frame)
         frame.setOnApplyWindowInsetsListener{v,i->
             val b=i.getInsetsCompat()
             v.setPadding(b.left,b.top,b.right,b.bottom);i
@@ -308,6 +309,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     }
     fun toast(msg:String)=Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
     fun release(){
+        closeQuick=null
         counting=false
         zoomWheel=null;navigator=null
         zoomAnimation?.cancel();zoomAnimation=null
@@ -344,6 +346,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     override fun onDestroy(){generation++;worker.execute{detector?.close();model?.close()};worker.shutdown();super.onDestroy()}
     override fun onBackPressed(){
         if(!busy)when{
+            closeQuick!=null->closeQuick?.invoke()
             lens?.recording==true->{
                 toast(if(lens?.finishVideo()==true)"Saved to Movies/FRAME" else "Could not save clip")
                 live()
@@ -367,7 +370,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     }
     fun badge(type:String,desc:String,on:Boolean=false,act:()->Unit)=Badge(this,type).apply{
         contentDescription=desc;lit=on
-        if(type !in listOf("mark","shutter","gallery","flip"))
+        if(page!="review"&&page!="live"&&type !in listOf("mark","shutter","gallery","flip"))
             background=android.graphics.drawable.InsetDrawable(pill(SURFACE),dp(5))
         setOnClickListener{
             if(!busy){
@@ -462,9 +465,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val mark=badge("mark","FRAME tutorial",true){if(lens?.recording!=true)tour()}
         mark.scaleX=.3f;mark.scaleY=.3f;mark.rotation=-55f
         mark.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-        val top=row()
+        val top=row().apply{setPadding(dp(4),0,dp(4),0)}
         top.addView(mark,dp(48),dp(48))
-        top.slot(label("FRAME",17,cream,true).apply{setSingleLine();setAutoSizeTextTypeUniformWithConfiguration(10,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);typeface=Typeface.DEFAULT_BOLD;letterSpacing=-.035f},48)
+        top.slot(label("FRAME",17,cream,true).apply{setSingleLine();setAutoSizeTextTypeUniformWithConfiguration(10,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);typeface=Typeface.DEFAULT_BOLD;letterSpacing=.085f},48)
         val smart=label("Auto zoom",13).apply{
             setOnClickListener{
                 if(scouting){if(!counting)rescan();return@setOnClickListener}
@@ -472,7 +475,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 setTextColor(if(auto)MINT else sand);text=if(auto)"Auto zoom" else "Zoom off";reset()
             }
         }
-        smart.background=pill(SURFACE);top.addView(smart,dp(78),dp(48))
+        smart.background=android.graphics.drawable.InsetDrawable(pill(CHOSEN),0,dp(7),0,dp(7));top.addView(smart,dp(78),dp(48))
         val v=TextureView(this)
         fun previewLook(){
             if(!videoMode)v.setLayerPaint(monitor(cameraStock,cameraMix,specialMode))
@@ -510,10 +513,37 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 readout();v.postDelayed(this,500)
             }
         })
-        val quick=row().apply{background=surface(SURFACE,20);visibility=View.GONE;isClickable=true}
-        val tray=badge("settings","Timer, grid, level and pro controls"){
-            quick.visibility=if(quick.visibility==View.VISIBLE)View.GONE else View.VISIBLE
-            if(quick.visibility==View.VISIBLE)appear(quick)
+        val modeRail=HorizontalScrollView(this).apply{
+            isHorizontalScrollBarEnabled=false;isFillViewport=true
+            contentDescription="Shooting modes"
+        }
+        val quick=row().apply{isClickable=true}
+        val controls=HorizontalScrollView(this).apply{
+            visibility=View.GONE;isHorizontalScrollBarEnabled=false;isFillViewport=true
+            contentDescription="Quick controls";addView(quick)
+        }
+        val dock=FrameLayout(this).apply{
+            addView(modeRail,-1,-1);addView(controls,-1,-1)
+        }
+        lateinit var tray:Badge
+        fun toggleQuick(open:Boolean){
+            // The outgoing controls must stop receiving taps before the incoming ones animate.
+            val outgoing=if(open)modeRail else controls
+            val incoming=if(open)controls else modeRail
+            outgoing.animate().cancel();outgoing.visibility=View.GONE
+            incoming.animate().cancel();incoming.visibility=View.VISIBLE
+            if(open)controls.scrollTo(0,0)
+            tray.lit=open||timerSeconds>0;tray.invalidate()
+            tray.isSelected=open
+            closeQuick=if(open){{toggleQuick(false)}}else null
+            if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+                incoming.alpha=.2f;incoming.translationX=dp(if(open)22 else -22).toFloat()
+                incoming.animate().alpha(1f).translationX(0f).setDuration(210)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }else{incoming.alpha=1f;incoming.translationX=0f}
+        }
+        tray=badge("settings","Timer, grid, level and pro controls"){
+            if(!counting)toggleQuick(controls.visibility!=View.VISIBLE)
         }
         top.addView(tray,dp(48),dp(48))
         top.addView(badge("options","Settings and drafts"){if(lens?.recording!=true)settings()},dp(48),dp(48))
@@ -535,19 +565,20 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             proPanel.visibility=View.GONE;hintBar.visibility=View.VISIBLE
             if(scouting&&!finder.expanded)rescan()
         }
-        val gridIcon=badge("grid","Guides"){}
+        val gridIcon=badge("grid","Guides"){}.apply{background=android.graphics.drawable.InsetDrawable(pill(0xcc09090c.toInt()),dp(5))}
         finder.level=prefs.getBoolean("level",true)
         fun quickRow(){
             gridIcon.lit=finder.layoutId!=0;gridIcon.invalidate()
-            quick.removeAllViews();tray.lit=timerSeconds>0;tray.invalidate()
+            quick.removeAllViews();tray.lit=controls.visibility==View.VISIBLE||timerSeconds>0;tray.invalidate()
             fun key(t:String,on:Boolean,f:()->Unit){
                 val kind=when(t){"Grid"->"grid";"Level"->"level";"Pro"->"settings";else->"timer"}
-                quick.slot(row().apply{
+                quick.addView(row(true).apply{
                     contentDescription=t;isSelected=on
-                    addView(Badge(this@Main,kind).apply{lit=on},dp(32),dp(32))
-                    addView(label(t,13,if(on)MINT else sand),-2,dp(48))
+                    addView(Badge(this@Main,kind).apply{lit=on},dp(26),dp(26))
+                    addView(label(t,12,if(on)MINT else cream),-2,dp(19))
                     setOnClickListener{if(!busy)f()}
-                },48)
+                    pressMotion(this)
+                },LinearLayout.LayoutParams(dp(50),dp(50),1f))
             }
             key(if(timerSeconds==0)"Timer" else "${timerSeconds}s",timerSeconds>0){
                 timerSeconds=when(timerSeconds){0->3;3->10;else->0};quickRow()
@@ -571,24 +602,27 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }
             if(l!=null&&!videoMode)key("Pro",l.iso>0||l.distance>=0||l.kelvin>0||l.balance!=1||l.ev!=0){
                 if(!l.ready||counting)return@key
-                quick.visibility=View.GONE
+                closeQuick?.invoke()
                 if(proPanel.visibility==View.VISIBLE){closePro();return@key}
                 if(tutorial)endTour()
                 if(finder.expanded)collapseCrop()
                 hintBar.visibility=View.GONE;proPanel.visibility=View.VISIBLE
                 pro(l,proPanel){closePro();quickRow()}
             }
+            quick.addView(button("Done"){toggleQuick(false)}.apply{
+                textSize=13f;setTextColor(MINT);contentDescription="Close quick controls"
+            },dp(54),dp(50))
         }
         quickRow()
         val film=FrameLayout(this).apply{
             contentDescription="Film"
             addView(Dawn(this@Main).apply{
                 background=pill(INK);clipToOutline=true
-            },FrameLayout.LayoutParams(dp(39),dp(39),Gravity.CENTER))
+            },FrameLayout.LayoutParams(dp(38),dp(38),Gravity.CENTER))
             pressMotion(this)
         }
         val recipesKey=button("Presets"){}.apply{
-            textSize=13f;contentDescription="Presets";background=pill(SURFACE)
+            textSize=13f;contentDescription="Presets";background=null
             setSingleLine();ellipsize=android.text.TextUtils.TruncateAt.END
         }
         fun showSelection(){
@@ -599,24 +633,28 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             recipesKey.setTextColor(if(recipe=="Normal")WHITE else MINT)
             film.getChildAt(0).setLayerType(View.LAYER_TYPE_HARDWARE,monitor(cameraStock,cameraMix))
             film.tooltipText=stocks[cameraStock]
+            film.getChildAt(0).apply{
+                background=pill(INK).apply{cornerRadius=dp(12).toFloat()}
+                foreground=pill(Color.TRANSPARENT).apply{cornerRadius=dp(12).toFloat();setStroke(dp(1),if(cameraStock==0)WHITE else MINT)}
+            }
             gridIcon.tooltipText=guides[finder.layoutId].first
             finder.invalidate()
         }
-        recipesKey.setOnClickListener{if(!busy)presets(v,::showSelection)}
+        recipesKey.setOnClickListener{if(!busy){closeQuick?.invoke();presets(v,::showSelection)}}
         top.addView(recipesKey,2,LinearLayout.LayoutParams(dp(66),dp(48)))
         if(resources.configuration.screenWidthDp<360){
             top.removeView(recipesKey)
             // Keep the preview clear when the header cannot fit a second pill.
             r.addView(recipesKey,1,LinearLayout.LayoutParams(-1,dp(48)))
         }
-        film.setOnClickListener{if(!busy){if(tutorial)endTour();collection(v,true,::showSelection)}}
-        gridIcon.setOnClickListener{if(!busy){if(tutorial)endTour();collection(v,false,::showSelection)}}
+        film.setOnClickListener{if(!busy){closeQuick?.invoke();if(tutorial)endTour();collection(v,true,::showSelection)}}
+        gridIcon.setOnClickListener{if(!busy){closeQuick?.invoke();if(tutorial)endTour();collection(v,false,::showSelection)}}
         showSelection()
         if(videoMode){
             recipesKey.visibility=View.GONE
             film.removeAllViews()
             film.contentDescription="Microphone"
-            film.addView(label(if(sound)"Mic on" else "Muted",12,if(sound)MINT else WHITE),-1,-1)
+            film.addView(label(if(sound)"Mic on" else "Muted",12,if(sound)MINT else WHITE).apply{background=pill(0xcc09090c.toInt())},-1,-1)
             film.setOnClickListener{
                 if(lens?.recording==true)toast("Stop recording before changing sound")
                 else if(!sound&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=0)
@@ -651,14 +689,14 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         fun refresh(){
             previewLook();readout()
             more.text=specialMode.ifEmpty{"More"}
-            more.setTextColor(if(specialMode.isEmpty())WHITE else MINT)
-            more.background=indicator(specialMode.isNotEmpty())
-            photo.setTextColor(if(guide||specialMode.isNotEmpty())WHITE else MINT)
-            guided.setTextColor(if(guide&&!scouting)MINT else WHITE)
-            photo.background=indicator(!guide&&specialMode.isEmpty())
-            guided.background=indicator(guide&&!scouting)
-            scout.setTextColor(if(scouting)MINT else WHITE)
-            scout.background=indicator(scouting)
+            val activeMode=when{scouting->scout;guide->guided;specialMode.isNotEmpty()->more;else->photo}
+            for(key in listOf(photo,guided,scout,more)){
+                key.isSelected=key===activeMode
+                key.background=if(key.isSelected)activeTab() else null
+                key.setTextColor(if(key.isSelected)INK else 0xffc1c3c8.toInt())
+                key.setShadowLayer(0f,0f,0f,0)
+            }
+            modeRail.post{modeRail.smoothScrollTo(activeMode.left-(modeRail.width-activeMode.width)/2,0)}
             smart.visibility=if(guide)View.VISIBLE else View.GONE
             zoomLabel.tooltipText=if(scouting)"Hold for crop sizes" else "Hold for zoom dial"
             if(scouting){smart.text="Rescan";smart.setTextColor(MINT);return}
@@ -700,7 +738,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             specialMode=name;dial.visibility=View.GONE
             if(proPanel.visibility==View.VISIBLE)closePro()
             hintUntil=0
-            quick.visibility=View.GONE
+            closeQuick?.invoke()
             scouting=scan;guide=on
             lens?.mode=name.ifEmpty{if(scan)"Scout" else if(on)"Director" else "Photo"}
             appear(if(name.isNotEmpty())more else if(scan)scout else if(on)guided else photo)
@@ -788,29 +826,34 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         syncZoom()
         val modes=row().apply{
-            background=surface(SURFACE,28)
-            addView(photo,dp(62),dp(48));addView(guided,dp(83),dp(48));addView(scout,dp(60),dp(48))
+            setPadding(dp(8),0,dp(8),0)
+            addView(photo,LinearLayout.LayoutParams(dp(62),dp(48),1f))
+            addView(guided,LinearLayout.LayoutParams(dp(83),dp(48),1f))
+            addView(scout,LinearLayout.LayoutParams(dp(60),dp(48),1f))
             more.setSingleLine();more.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP)
-            addView(more,dp(88),dp(48))
+            addView(more,LinearLayout.LayoutParams(dp(88),dp(48),1f))
         }
-        listOf(photo,guided,scout).forEach{
+        modeRail.addView(modes)
+        listOf(photo,guided,scout,more).forEach{
             it.textSize=12f;it.isAllCaps=true;it.letterSpacing=.06f
             it.setShadowLayer(3f,0f,1f,Color.BLACK)
         }
-        tip.background=surface(SURFACE,24)
+        tip.background=pill(0xc20b0c0e.toInt())
         tip.setPadding(dp(12),0,dp(12),0);tip.maxLines=2
         r.slot(proPanel,146)
-        r.slot(hintBar.apply{
+        r.slot(dock,52)
+        hintBar.apply{
             addView(gridIcon,dp(58),dp(48))
             slot(FrameLayout(this@Main).apply{
-                addView(tip,FrameLayout.LayoutParams(-1,dp(44),Gravity.CENTER).apply{setMargins(dp(5),0,dp(5),0)})
+                addView(tip,FrameLayout.LayoutParams(-1,dp(48),Gravity.CENTER).apply{setMargins(dp(5),0,dp(5),0)})
             },52)
             addView(film,dp(58),dp(48))
-        },60)
+        }
         tip.setTextColor(WHITE)
         tip.setAutoSizeTextTypeUniformWithConfiguration(11,14,1,android.util.TypedValue.COMPLEX_UNIT_SP)
         tip.setOnClickListener{
             if(counting||tutorial)return@setOnClickListener
+            if(closeQuick!=null){closeQuick?.invoke();return@setOnClickListener}
             if(lens?.recording==true){
                 toast(if(lens?.finishVideo()==true)"Saved to Movies/FRAME" else "Could not save clip")
                 live();return@setOnClickListener
@@ -848,6 +891,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         lateinit var shutter:Badge
         shutter=badge("shutter",if(videoMode)"Record or stop" else "Take photograph"){
+            closeQuick?.invoke()
             val camera=lens
             if(videoMode&&camera!=null){
                 if(!camera.ready)return@badge
@@ -906,7 +950,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             val w=min(holder.width,(holder.height*aspect).toInt())
             val viewport=FrameLayout(this).apply{
                 outlineProvider=object:ViewOutlineProvider(){
-                    override fun getOutline(view:View,o:Outline){o.setRoundRect(0,0,view.width,view.height,dp(24).toFloat())}
+                    override fun getOutline(view:View,o:Outline){o.setRoundRect(0,0,view.width,view.height,dp(14).toFloat())}
                 }
                 clipToOutline=true;addView(v);addView(local)
             }
@@ -917,15 +961,15 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     viewport.layoutParams=FrameLayout.LayoutParams(side,(side/aspect).roundToInt(),Gravity.CENTER)
                 }
             }
-            viewport.addView(HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(modes)},FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(7)})
-            viewport.addView(telemetry,FrameLayout.LayoutParams(-2,dp(28),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(60)})
-            viewport.addView(liveGraph,FrameLayout.LayoutParams(dp(98),dp(52),Gravity.TOP or Gravity.END).apply{topMargin=dp(95);marginEnd=dp(8)})
-            viewport.addView(map,FrameLayout.LayoutParams(dp(78),dp(if(videoMode)139 else 104),Gravity.TOP or Gravity.START).apply{topMargin=dp(95);marginStart=dp(9)})
+            holder.addView(hintBar,FrameLayout.LayoutParams(-1,dp(52),Gravity.TOP).apply{topMargin=dp(4)})
+            holder.addView(telemetry,FrameLayout.LayoutParams(-2,dp(28),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(60)})
+            holder.addView(liveGraph,FrameLayout.LayoutParams(dp(98),dp(52),Gravity.TOP or Gravity.END).apply{topMargin=dp(95);marginEnd=dp(8)})
+            holder.addView(map,FrameLayout.LayoutParams(dp(78),dp(if(videoMode)139 else 104),Gravity.TOP or Gravity.START).apply{topMargin=dp(95);marginStart=dp(9)})
             viewport.addView(dial,FrameLayout.LayoutParams(-1,dp(58),Gravity.BOTTOM).apply{bottomMargin=dp(54)})
             viewport.addView(HorizontalScrollView(this).apply{
                 isHorizontalScrollBarEnabled=false;addView(zoomRow)
             },FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply{bottomMargin=dp(4)})
-            viewport.addView(quick,FrameLayout.LayoutParams(-1,dp(48),Gravity.TOP).apply{topMargin=dp(7)})
+
             holder.addView(overlay,FrameLayout.LayoutParams(-1,-1))
             val l=Lens(v,front,{message->
                 if(message.isEmpty()){
@@ -1006,8 +1050,16 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 return true
             }
         })
+        var peeking=false
+        var previousHint=""
         val gesture=GestureDetector(this,object:GestureDetector.SimpleOnGestureListener(){
             override fun onDown(e:MotionEvent)=true
+            override fun onLongPress(e:MotionEvent){
+                if(!v.isAttachedToWindow||videoMode||guide||counting||pinch.isInProgress||tutorial)return
+                if(monitor(cameraStock,cameraMix,specialMode)==null)return
+                peeking=true;previousHint=tip.text.toString()
+                v.setLayerPaint(null);tip.text="Clean preview  ·  Release to return"
+            }
             override fun onSingleTapUp(e:MotionEvent):Boolean{
                 val l=lens?:return false
                 if(!l.ready||counting||pinch.isInProgress)return false
@@ -1052,6 +1104,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         var travelled=false
         v.setOnTouchListener{_,event->
             if(counting||busy)return@setOnTouchListener true
+            if(peeking&&(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL||event.pointerCount>1)){
+                peeking=false;v.setLayerPaint(monitor(cameraStock,cameraMix,specialMode))
+                tip.text=previousHint
+                if(event.actionMasked==MotionEvent.ACTION_UP){gesture.onTouchEvent(event);return@setOnTouchListener true}
+            }
             if(event.actionMasked==MotionEvent.ACTION_CANCEL){
                 pinch.onTouchEvent(event)
                 if(manual!=null){finder.proposal=manual;finder.invalidate()}
@@ -1059,7 +1116,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 manual=null;multi=false
                 return@setOnTouchListener true
             }
-            if(event.actionMasked==0){travelled=false;if(!scouting)rememberWide()}
+            if(event.actionMasked==0){closeQuick?.invoke();travelled=false;if(!scouting)rememberWide()}
             if(scouting&&finder.expanded&&event.pointerCount>1){
                 collapseCrop();finder.proposal=null;multi=true;manual=null
             }
@@ -1094,6 +1151,10 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             if(event.pointerCount>1)multi=true
             val delta=event.x-sx
             if(!tutorial&&!multi&&event.actionMasked==1&&abs(delta)>dp(60)&&abs(delta)>abs(event.y-sy)){
+                if(!scouting){
+                    val cancel=MotionEvent.obtain(event);cancel.action=MotionEvent.ACTION_CANCEL
+                    gesture.onTouchEvent(cancel);pinch.onTouchEvent(cancel);cancel.recycle()
+                }
                 swipe(if(delta<0)1 else -1);return@setOnTouchListener true
             }
             if(!tutorial&&scouting){
@@ -1733,8 +1794,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 mode=listOf(0,2,3)[i];review()
             }.apply{
                 textSize=14f
-                setTextColor(if(selectedTab)MINT else sand)
-                if(selectedTab){background=indicator(true);typeface=Typeface.DEFAULT_BOLD}
+                setTextColor(if(selectedTab)INK else cream)
+                if(selectedTab){background=activeTab();typeface=Typeface.DEFAULT_BOLD}
             },48)
         }
         navigation.slot(button("Masks"){maskStudio()}.apply{
@@ -1759,7 +1820,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }
         }
         navigation.addView(badge("help","Help"){helpButton.performClick()},dp(48),dp(48))
-        navigation.background=surface(SURFACE,26)
+        navigation.background=studioPanel(20)
         navigation.setPadding(dp(4),0,dp(4),0)
         r.slot(HorizontalScrollView(this).apply{
             isFillViewport=true;isHorizontalScrollBarEnabled=false
@@ -1814,12 +1875,12 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 }
             }
         }.apply{textSize=14f;setTextColor(MINT);if(editMode==1)background=pill(CHOSEN)}
-        val tools=row().apply{background=surface(SURFACE,26);layoutParams=ViewGroup.LayoutParams(-2,-2)}
+        val tools=row().apply{setBackgroundColor(0xff131417.toInt());layoutParams=ViewGroup.LayoutParams(-2,-2)}
         fun item(icon:View,name:String,on:Boolean)=row(true).apply{
             contentDescription=name
             pressMotion(this)
             if(on&&icon is Category){
-                background=android.graphics.drawable.InsetDrawable(pill(0x1effffff),dp(3))
+                background=android.graphics.drawable.InsetDrawable(pill(CHOSEN).apply{cornerRadius=dp(12).toFloat()},dp(2))
                 appear(icon)
             }
             addView(icon,dp(32),dp(30))
@@ -1858,7 +1919,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             post{if(group>3)scrollTo(tools.width,0)}
         },56)
         val panel=row(true)
-        panel.background=surface(SURFACE,22)
+        panel.setBackgroundColor(0xff131417.toInt())
         panel.setPadding(dp(10),dp(6),dp(10),dp(8))
         fun edit(g:Grade,end:Boolean){
             if(busy)return
@@ -1922,7 +1983,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 fun choose(index:Int){
                     selectedControl=index.coerceIn(ids.indices)
                     for(j in ids.indices)strip.getChildAt(j).apply{
-                        background=if(j==selectedControl)pill(CHOSEN) else null
+                        background=if(j==selectedControl)android.graphics.drawable.InsetDrawable(pill(0x22ffcc74),0,dp(7),0,dp(7)) else null
                         (this as TextView).setTextColor(if(j==selectedControl)MINT else sand)
                     }
                     val activeView=strip.getChildAt(selectedControl)
@@ -1953,7 +2014,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     }
     private fun special(tab:Int,r:LinearLayout,pane:FrameLayout,image:PhotoView,hist:Histogram,base:Bitmap,auto:()->Unit){
         val body=row(true)
-        body.background=surface();body.setPadding(dp(12),0,dp(12),0)
+        body.background=studioPanel();body.setPadding(dp(12),0,dp(12),0)
         fun update(g:Grade,end:Boolean){
             grade=g;editMode=2;render(image,base,hist,if(end)0 else 32)
         }

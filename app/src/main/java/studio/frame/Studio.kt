@@ -77,12 +77,12 @@ class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Un
         super.onDraw(c)
         val w=width.toFloat();val g=current()
         p.shader=null;p.style=Paint.Style.FILL;p.textSize=14f*d;p.color=WHITE;p.textAlign=Paint.Align.LEFT
-        p.textAlign=Paint.Align.CENTER;p.textSize=17*d;p.color=if(g[controlId]!=0)MINT else SOFT
+        p.textAlign=Paint.Align.CENTER;p.typeface=Typeface.MONOSPACE;p.textSize=16*d;p.color=if(g[controlId]!=0)MINT else WHITE
         c.drawText(g.value(controlId),w/2,18*d,p)
         val y=height*.55f+6*d;val x0=15*d;val span=w-2*x0
         val floor=minimum(controlId);val size=maximum(controlId)-floor
         val home=x0+span*(-floor)/size;val x=x0+span*(g[controlId]-floor)/size
-        p.color=INK;c.drawRoundRect(0f,y-18*d,w,y+18*d,18*d,18*d,p)
+        p.color=0xff0d0e10.toInt();c.drawRoundRect(0f,y-21*d,w,y+21*d,10*d,10*d,p)
         p.color=0x66ffffff;p.strokeWidth=d
         for(tick in 0..40){
             val tx=x0+span*tick/40f
@@ -102,7 +102,8 @@ class StripSlider(val main:Main,val controlId:Int,val onEdit:(Grade,Boolean)->Un
         c.drawLine(x0,y,w-x0,y,p);p.shader=null
         p.color=0x99ffffff.toInt();c.drawLine(home,y-4*d,home,y+4*d,p)
         p.color=MINT;if(colors==null)c.drawLine(home,y,x,y,p)
-        p.color=INK;c.drawCircle(x,y,9*d,p);p.color=WHITE;c.drawCircle(x,y,7*d,p)
+        p.color=0x44ffcb68;c.drawRoundRect(x-7*d,y-18*d,x+7*d,y+18*d,6*d,6*d,p)
+        p.color=MINT;c.drawRoundRect(x-2*d,y-15*d,x+2*d,y+15*d,2*d,2*d,p)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         if(main.busy)return false

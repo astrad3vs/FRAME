@@ -43,7 +43,29 @@ public class Layout7 {
         if(!m.getPage().equals("live"))throw new AssertionError("guest");
         m.setCameraGranted(true);m.live();settle();
         View root=m.getWindow().getDecorView();
-        shot(root,"Camera21");
+        shot(root,"Director23");
+        tap(root,"Photo");settle();
+        var rail=tree(root).stream().filter(v->"Shooting modes".equals(v.getContentDescription())).findFirst().get();
+        var quick=tree(root).stream().filter(v->"Quick controls".equals(v.getContentDescription())).findFirst().get();
+        var photoKey=tree(root).stream().filter(v->v instanceof TextView&&"Photo".equals(((TextView)v).getText().toString())).findFirst().get();
+        var feed=tree(root).stream().filter(v->v instanceof TextureView).findFirst().get();
+        shot(root,"Camera23");
+        int originalHeight=feed.getHeight();
+        for(int route=0;route<5;route++){
+            m.getTip().performClick();settle();
+            if(rail.isShown()||!quick.isShown()||originalHeight!=feed.getHeight())throw new AssertionError("controls overlap");
+            if(route==0){shot(root,"Quick23");m.getTip().performClick();}
+            if(route==1){tap(root,"Timer");settle();tap(root,"3s");settle();tap(root,"10s");settle();tap(root,"Close quick controls");}
+            if(route==2)m.onBackPressed();
+            if(route==3)for(int a:new int[]{0,1})feed.dispatchTouchEvent(MotionEvent.obtain(0,1,a,15,30,0));
+            if(route==4)tap(root,"Timer, grid, level and pro controls");
+            settle();
+            if(!rail.isShown()||quick.isShown()||!photoKey.isSelected()||m.isFinishing())throw new AssertionError("restore route "+route);
+        }
+        tap(root,"Director");settle();tap(root,"Timer, grid, level and pro controls");settle();
+        if(rail.isShown()||!quick.isShown())throw new AssertionError("director overlap");
+        tap(root,"Close quick controls");settle();
+        if(!m.getGuide()||!rail.isShown())throw new AssertionError("director reset");
         tap(root,"More");settle();
         for(String name:new String[]{"Master","Light trails","Portrait","Landscape","Street","Macro","Night","Video","Cinema"}){
             if(tree(dialog()).stream().noneMatch(v->v instanceof TextView&&name.equals(((TextView)v).getText().toString())))throw new AssertionError(name);
@@ -127,10 +149,26 @@ public class Layout7 {
                 if(!m.getFinder().getReverse())throw new AssertionError("flip");
                 shot(sheet,"Guides");
             }else{
+                tap(sheet,"Ember");settle();tap(sheet,"Ember");settle();
+                shot(sheet,"Film23");
+                if(tree(sheet).stream().filter(v->v instanceof ImageView).count()<7)throw new AssertionError("missing stock previews");
+                if(m.getCameraStock()!=5)throw new AssertionError("Ember");
+                tap(sheet,"Dune");settle();
+                if(m.getCameraStock()!=6)throw new AssertionError("Dune");
                 tap(sheet,"Noir");settle();
                 if(m.getCameraStock()!=4)throw new AssertionError("film");
             }
             tap(sheet,"Done");settle();
+        }
+        for(int action:new int[]{MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL}){
+            long pressTime=SystemClock.uptimeMillis();
+            String hint=m.getTip().getText().toString();
+            feed.dispatchTouchEvent(MotionEvent.obtain(pressTime,pressTime,MotionEvent.ACTION_DOWN,44,90,0));
+            settle();
+            if(!m.getTip().getText().toString().startsWith("Clean preview"))throw new AssertionError("hold for clean");
+            feed.dispatchTouchEvent(MotionEvent.obtain(pressTime,SystemClock.uptimeMillis(),action,44,90,0));
+            settle();
+            if(m.getCameraStock()!=4||!hint.equals(m.getTip().getText().toString()))throw new AssertionError("film hold restore");
         }
         tap(root,"Guides");settle();tap(dialog(),"Frame in a Frame");settle();tap(dialog(),"Adjust guide");settle();
         View surface=tree(dialog()).stream().filter(v->"Move and resize guide".equals(v.getContentDescription())).findFirst().get();

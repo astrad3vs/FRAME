@@ -92,9 +92,9 @@ fun monitor(stock:Int,mix:Int,mode:String=""):Paint?{
     }
     if(stock==0||mix==0)return null
     val t=mix*.01f
-    val (contrast,saturation)=when(stock){1->1.12f to .78f;2->.94f to 1.08f;3->1.17f to 1.2f;else->1.24f to 0f}
+    val (contrast,saturation)=when(stock){1->1.12f to .78f;2->.94f to 1.08f;3->1.17f to 1.2f;5->1.1f to .92f;6->.94f to .88f;else->1.24f to 0f}
     val k=1+(contrast-1)*t
-    val offset=when(stock){1->floatArrayOf(5f,4f,1f);2->floatArrayOf(12f,4f,-4f);3->floatArrayOf(-5f,1f,10f);else->FloatArray(3)}
+    val offset=when(stock){1->floatArrayOf(5f,4f,1f);2->floatArrayOf(12f,4f,-4f);3->floatArrayOf(-5f,1f,10f);5->floatArrayOf(-6f,3f,8f);6->floatArrayOf(12f,7f,0f);else->FloatArray(3)}
     val matrix=ColorMatrix().apply{setSaturation(1+(saturation-1)*t)}
     val m=ColorMatrix().array
     for(i in 0..2){m[i*6]=k;m[5*i+4]=128*(1-k)+t*offset[i]}
@@ -107,11 +107,20 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
     sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val box=row(true)
     box.setPadding(dp(16),dp(12),dp(16),dp(22))
-    box.background=surface(SURFACE,24)
+    box.background=studioPanel(24)
     box.slot(handle(),14)
-    val thumb=if(film)camera.getBitmap(90,120) else null
+    val thumb=if(film)runCatching{camera.getBitmap(90,120)}.getOrNull() else null
     val pixels=IntArray(90*120)
     thumb?.getPixels(pixels,0,90,0,0,90,120)
+    thumb?.recycle()
+    if(film&&(thumb==null||pixels.all{it ushr 24==0})){
+        val sample=Bitmap.createBitmap(90,120,Bitmap.Config.ARGB_8888)
+        Dawn(this).apply{layout(0,0,90,120);draw(Canvas(sample))}
+        sample.getPixels(pixels,0,90,0,0,90,120);sample.recycle()
+    }
+    val proofs=if(film)stocks.indices.map{i->
+        Bitmap.createBitmap(Develop(Grade(stock=i,mix=100)).render(pixels,90,120,0,0,120),90,120,Bitmap.Config.ARGB_8888)
+    }else emptyList()
     val desc=label("",14,sand,true)
     val cards=row()
     val rail=HorizontalScrollView(this).apply{addView(cards);isHorizontalScrollBarEnabled=false}
@@ -121,11 +130,11 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
     val title=label("",20,WHITE,true).apply{typeface=Typeface.DEFAULT_BOLD}
     fun rebuild(){
         val selected=if(film)cameraStock else finder.layoutId
-        title.text=if(film)"Film  /  "+stocks[selected] else "Composition"
+        title.text=if(film)stocks[selected]+"   ·   "+(selected+1)+" / "+stocks.size else "Composition"
         desc.text=if(film)inspirations[selected] else guides[selected].second
         slider.isEnabled=cameraStock!=0
         (slider.parent as? View)?.visibility=if(strength&&cameraStock!=0)View.VISIBLE else View.GONE
-        if(film&&cameraStock!=0&&!strength)desc.text="Tap the selected film again for strength."
+        if(film&&cameraStock!=0&&!strength)desc.text=inspirations[selected]+"\nTap again for strength."
         cards.removeAllViews()
         repeat(count){i->
             val active=selected==i
@@ -133,20 +142,27 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
             val name=if(film)stocks[i] else guides[i].first
             card.contentDescription=name
             card.isSelected=active
-            val icon=if(film&&thumb!=null)ImageView(this).apply{
-                setImageBitmap(Bitmap.createBitmap(Develop(Grade(stock=i)).render(pixels,90,120,0,0,120),90,120,Bitmap.Config.ARGB_8888))
+            val icon=if(film)ImageView(this).apply{
+                setImageBitmap(proofs[i])
                 scaleType=ImageView.ScaleType.CENTER_CROP
                 background=pill(INK).apply{cornerRadius=dp(9).toFloat()};clipToOutline=true
             }else Pattern(this,i,finder.reverse,active)
-            card.setPadding(dp(5),dp(3),dp(5),0)
-            card.slot(icon,if(film)85 else 70)
+            if(film){
+                card.background=pill(if(active)CHOSEN else INK).apply{
+                    cornerRadius=dp(14).toFloat()
+                    setStroke(dp(1),if(active)MINT else 0x24ffffff)
+                }
+                pressMotion(card)
+            }
+            card.setPadding(dp(5),dp(5),dp(5),0)
+            card.slot(icon,if(film)105 else 70)
             card.slot(label(name,13,if(active)MINT else sand),37)
             card.setOnClickListener{
                 if(film){strength=active&&!strength;cameraStock=i;camera.setLayerPaint(monitor(i,cameraMix))}
                 else finder.layoutId=i
                 refresh();rebuild()
             }
-            cards.addView(card,dp(if(film)85 else 138),-2)
+            cards.addView(card,LinearLayout.LayoutParams(dp(if(film)94 else 138),-2).apply{marginEnd=dp(7)})
             if(active)rail.post{rail.smoothScrollTo(max(0,card.left-(rail.width-card.width)/2),0)}
         }
     }
@@ -155,8 +171,9 @@ fun Main.collection(camera:TextureView,film:Boolean,refresh:()->Unit){
         if(!film)addView(button("Flip"){finder.reverse=!finder.reverse;refresh();rebuild()},dp(54),dp(48))
         addView(button("Done",true){sheet.dismiss()}.apply{background=pill(MINT);textSize=14f},dp(66),dp(48))
     },50)
-    box.slot(rail,if(film)130 else 116)
-    box.slot(desc,46)
+    box.slot(rail,if(film)152 else 116)
+    box.slot(desc,if(film)58 else 46)
+    if(film)box.slot(label("In Photo, hold the viewfinder to see clean colour",13,sand,true),38)
     if(!film)box.slot(button("Adjust guide"){
         if(finder.layoutId==0)toast("Choose a guide first")
         else{sheet.dismiss();adjustGuide(camera)}

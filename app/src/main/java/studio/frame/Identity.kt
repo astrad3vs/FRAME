@@ -23,9 +23,9 @@ class GlassField(ctx:Context):View(ctx){
         set(value){field=value;invalidate()}
     override fun onSizeChanged(w:Int,h:Int,oldW:Int,oldH:Int){
         if(w==0||h==0)return
-        val blue=RadialGradient(w*.04f,h*.07f,w*.84f,0x84565299.toInt(),0x001c295c,Shader.TileMode.CLAMP)
-        val amber=RadialGradient(w*.97f,h*.97f,w*.89f,0x926b4025.toInt(),0x00271719,Shader.TileMode.CLAMP)
-        val teal=RadialGradient(w*.1f,h*.85f,w*.60f,0x5935727c,0x000e3145,Shader.TileMode.CLAMP)
+        val blue=RadialGradient(w*.04f,h*.07f,w*.84f,0x353e4c69.toInt(),0x001c295c,Shader.TileMode.CLAMP)
+        val amber=RadialGradient(w*.97f,h*.97f,w*.89f,0x66432f16.toInt(),0x00271719,Shader.TileMode.CLAMP)
+        val teal=RadialGradient(w*.1f,h*.85f,w*.60f,0x2821394c,0x000e3145,Shader.TileMode.CLAMP)
         light=ComposeShader(ComposeShader(blue,amber,PorterDuff.Mode.SCREEN),teal,PorterDuff.Mode.SCREEN)
     }
     override fun onDraw(c:Canvas){
@@ -202,3 +202,14 @@ fun Main.modeCards(active:String,select:(String)->Unit){
         slot(label("Still looks stay editable. Master saves a full-quality JPEG. Cinema uses the closest available frame rate.",13,sand,true),68)
     }
 }
+
+// Separate the instrument surface from the canvas without outlining every button.
+fun Main.studioPanel(radius:Int=18)=android.graphics.drawable.GradientDrawable(
+    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+    intArrayOf(0xff222427.toInt(),0xff131417.toInt())
+).apply{
+    val r=dp(radius).toFloat()
+    cornerRadii=floatArrayOf(r,r,r,r,0f,0f,0f,0f)
+}
+fun Main.activeTab()=android.graphics.drawable.InsetDrawable(
+    pill(MINT).apply{cornerRadius=dp(11).toFloat()},dp(2),dp(6),dp(2),dp(6))

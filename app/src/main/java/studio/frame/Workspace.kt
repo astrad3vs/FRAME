@@ -124,7 +124,7 @@ fun Main.sheet(title:String,content:LinearLayout.(Dialog)->Unit){
     dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val panel=row(true)
     panel.setPadding(dp(18),dp(10),dp(18),dp(22))
-    panel.background=surface(SURFACE,30)
+    panel.background=studioPanel(28)
     panel.slot(handle(),18)
     panel.slot(row().apply{
         slot(label(title,21,WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END},58)
@@ -355,7 +355,7 @@ fun Main.pro(l:Lens,panel:LinearLayout,close:()->Unit){
         update{l.iso=0;l.nanos=0;l.distance=-1f;l.ev=0;l.kelvin=0;l.balance=l.balances.firstOrNull()?.second?:1}
         strip.getChildAt(0).performClick()
     },dp(64),dp(48))
-    panel.background=surface(SURFACE,24)
+    panel.background=studioPanel(20)
     panel.slot(row().apply{
         slot(HorizontalScrollView(this@pro).apply{isHorizontalScrollBarEnabled=false;addView(strip)},48)
         addView(button("Done"){close()}.apply{textSize=14f;setTextColor(MINT)},dp(60),dp(48))
