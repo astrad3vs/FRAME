@@ -8,6 +8,7 @@ import android.os.*
 import android.util.Size
 import android.view.*
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Suppress("DEPRECATION")
 class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val photo:(ByteArray,Int)->Unit) :
@@ -42,6 +43,11 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
         matrix.postTranslate(-steady.x*view.width*s,-steady.y*view.height*s)
         view.setTransform(matrix)
     }
+    var videoWidth=0
+    var videoHeight=0
+    val bitRate get()=if(mode=="Cinema")24000000 else if(videoWidth>=1920)16000000 else 8000000
+    val sceneId get()=when(mode){"Night"->5;"Landscape"->4;"Portrait"->3;"Street"->2;else->0}
+    val nativeScene get()=sceneId!=0&&sceneId in scenes&&iso==0&&distance<0&&kelvin==0&&balance==1&&ev==0
     fun scene(name:String){
         mode=name
         iso=0;nanos=0;ev=0;distance=-1f;kelvin=0;balance=balances.firstOrNull()?.second?:1
@@ -50,13 +56,19 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             nanos=timeRange?.clamp(400000000L)?:0L
         }
         if(name=="Macro"&&near>0)distance=near*.85f
+        if(name=="Landscape"&&near>0&&sceneId !in scenes)distance=0f
+        if(!nativeScene && evStep>0){
+            val stops=when(name){"Street"->-.67f;"Portrait"->.33f;"Landscape"->-.33f;"Night"->.33f;else->0f}
+            ev=compensation?.clamp((stops/evStep).roundToInt())?:0
+        }
     }
     private var camera:CameraDevice?=null
     private var session:CameraCaptureSession?=null
     private var jpeg:ImageReader?=null
     private var surface:Surface?=null
     private var closed=false
-    private var pending=false
+    var pending=false
+        private set
     private var angle=90
     private var af=0
     private var sensor:Rect?=null
@@ -126,12 +138,9 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             p.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,if(stabilize)1 else 0)
         }else if(optical)p.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,if(stabilize)1 else 0)
         if(movie)movieRate?.let{p.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,it)}
-        val scene=when(mode){
-            "Night"->5;"Landscape"->4;"Portrait"->3;"Street"->2;else->0
-        }
-        if(scene!=0&&scene in scenes&&iso==0&&distance<0&&kelvin==0&&balance==1&&ev==0){
+        if(nativeScene){
             p.set(CaptureRequest.CONTROL_MODE,CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
-            p.set(CaptureRequest.CONTROL_SCENE_MODE,scene)
+            p.set(CaptureRequest.CONTROL_SCENE_MODE,sceneId)
         }
         p.set(CaptureRequest.CONTROL_AF_MODE,if(distance>=0)0 else af)
         if(distance>=0)p.set(CaptureRequest.LENS_FOCUS_DISTANCE,distance)
@@ -241,7 +250,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             minimum=if(ratioSupported)range!!.lower else 1f
             maximum=if(ratioSupported)range!!.upper else digitalLimit
             val modes=info[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES] ?: intArrayOf()
-            af=if(4 in modes) 4 else 0
+            af=(if(movie)listOf(3,4,1) else listOf(4,3,1)).firstOrNull{it in modes}?:0
             val map=info[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]!!
             fun choose(sizes:Array<Size>, limit:Int):Size {
                 val pool=sizes.filter{it.width<=limit}.ifEmpty { sizes.toList() }
@@ -258,6 +267,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
                     .filter{it in previews&&it.width<=1920&&it.height<=1080&&abs(it.width.toFloat()/it.height-16f/9)<.02f}
                     .maxByOrNull{it.width}?:error("No video size")
             }else choose(previews,1920)
+            videoWidth=size.width;videoHeight=size.height
             val stills=map.getOutputSizes(ImageFormat.JPEG)
             val still=stills.filter{abs(it.width.toDouble()/it.height-size.width.toDouble()/size.height)<.015}
                 .maxByOrNull{it.width.toLong()*it.height}?:choose(stills,Int.MAX_VALUE)
@@ -320,7 +330,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
         rec.setVideoSource(android.media.MediaRecorder.VideoSource.SURFACE)
         rec.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
         rec.setVideoFrameRate(fps);rec.setVideoSize(size.width,size.height)
-        rec.setVideoEncodingBitRate(if(size.width>=1920)16000000 else 8000000)
+        rec.setVideoEncodingBitRate(bitRate)
         rec.setVideoEncoder(android.media.MediaRecorder.VideoEncoder.H264)
         if(audio)rec.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
         rec.setOrientationHint(angle)
@@ -360,7 +370,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             configure(p)
             if(detail)p.set(CaptureRequest.EDGE_MODE,CaptureRequest.EDGE_MODE_HIGH_QUALITY)
             if(denoise)p.set(CaptureRequest.NOISE_REDUCTION_MODE,CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
-            p.set(CaptureRequest.JPEG_QUALITY,quality.toByte())
+            p.set(CaptureRequest.JPEG_QUALITY,(if(mode=="Master")100 else quality).toByte())
             s.capture(p.build(),object:CameraCaptureSession.CaptureCallback(){
                 override fun onCaptureFailed(s:CameraCaptureSession,r:CaptureRequest,f:CaptureFailure)=fail()
             },handler)

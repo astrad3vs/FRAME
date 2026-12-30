@@ -282,7 +282,7 @@ fun Main.pro(l:Lens,panel:LinearLayout,close:()->Unit){
         }else "Auto exposure"
         val focus=if(l.distance<0)"AF" else "MF"
         val colour=if(l.kelvin>0)"≈${l.kelvin}K" else l.balances.find{it.second==l.balance}?.first?:"Auto"
-        title.text="$exposure   ·   $focus   ·   $colour   ·   JPEG ${l.quality}"
+        title.text="$exposure   ·   $focus   ·   $colour   ·   "+if(l.movie)"${l.fps} fps" else "JPEG ${if(l.mode=="Master")100 else l.quality}"
     }
     fun update(action:()->Unit){
         if(!l.ready||lens!==l)return
@@ -345,11 +345,12 @@ fun Main.pro(l:Lens,panel:LinearLayout,close:()->Unit){
             update{l.kelvin=if(n==0)0 else (n+24)*100;l.balance=l.balances.firstOrNull()?.second?:1}
         }
     }
-    tab("Quality"){
+    if(l.mode!="Master"&&!l.movie)tab("Quality"){
         dial(java.lang.String.format(java.util.Locale.US,"%.1f MP  ·  JPEG",l.mega),l.quality,90,100,{"$it%"}){n->
             l.quality=n;prefs.edit().putInt("sensorQuality",n).apply();summary()
         }
     }
+    if(strip.childCount==0){panel.slot(button("Automatic camera · Done"){close()},52);return}
     strip.addView(button("Auto"){
         update{l.iso=0;l.nanos=0;l.distance=-1f;l.ev=0;l.kelvin=0;l.balance=l.balances.firstOrNull()?.second?:1}
         strip.getChildAt(0).performClick()

@@ -468,7 +468,42 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         smart.background=pill(SURFACE);top.addView(smart,dp(78),dp(48))
         val v=TextureView(this)
-        if(!videoMode)v.setLayerPaint(monitor(cameraStock,cameraMix))
+        fun previewLook(){
+            if(!videoMode)v.setLayerPaint(monitor(cameraStock,cameraMix,specialMode))
+        }
+        val telemetry=label("",12,MINT).apply{
+            background=pill(0xc9090910.toInt());typeface=Typeface.MONOSPACE
+            setPadding(dp(10),0,dp(10),0);visibility=View.GONE
+            setSingleLine();isClickable=false
+        }
+        val liveGraph=Histogram(this).apply{visibility=View.GONE;contentDescription="Master RGB histogram"}
+        fun readout(){
+            val l=lens
+            telemetry.visibility=if(specialMode.isEmpty()||l==null||!l.ready)View.GONE else View.VISIBLE
+            liveGraph.visibility=if(specialMode=="Master"&&l?.ready==true)View.VISIBLE else View.GONE
+            if(l==null||!l.ready||specialMode.isEmpty())return
+            if(liveGraph.visibility==View.VISIBLE&&v.isAvailable&&active){
+                runCatching{v.getBitmap(130,112)}.getOrNull()?.let{liveGraph.update(it);it.recycle()}
+            }
+            val time=l.meteredTime
+            val speed=if(time>=100000000)"${time/1000000} ms" else "1/${1000000000L/time.coerceAtLeast(1L)}"
+            val type=when{
+                l.nativeScene->"SCENE"
+                l.mode=="Master"->"Q100"
+                l.mode=="Light trails"&&l.nanos<100000000L->"STACK"
+                l.distance>=0->"MF"
+                l.mode=="Light trails"->"LONG"
+                else->"LOOK"
+            }
+            telemetry.text=if(l.movie)"${l.videoHeight}p  /  ${l.fps} fps  /  ${l.bitRate/1000000} Mbps"
+                else "$type  /  ISO ${l.meteredIso}  /  $speed"
+        }
+        v.post(object:Runnable{
+            override fun run(){
+                if(!v.isAttachedToWindow||page!="live")return
+                readout();v.postDelayed(this,500)
+            }
+        })
         val quick=row().apply{background=surface(SURFACE,20);visibility=View.GONE;isClickable=true}
         val tray=badge("settings","Timer, grid, level and pro controls"){
             quick.visibility=if(quick.visibility==View.VISIBLE)View.GONE else View.VISIBLE
@@ -551,6 +586,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             setSingleLine();ellipsize=android.text.TextUtils.TruncateAt.END
         }
         fun showSelection(){
+            previewLook()
             quickRow()
             val recipe=prefs.getString("activePreset","Normal")
             recipesKey.text=if(recipe=="Normal")"Presets" else recipe
@@ -607,6 +643,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
 
         fun refresh(){
+            previewLook();readout()
             more.text=specialMode.ifEmpty{"More"}
             more.setTextColor(if(specialMode.isEmpty())WHITE else MINT)
             more.background=indicator(specialMode.isNotEmpty())
@@ -637,7 +674,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             l.scene(name.ifEmpty{if(scouting)"Scout" else if(guide)"Director" else "Photo"});reset()
             when(name){
                 "Master","Light trails"->{
-                    if(name=="Light trails"&&l.nanos==0L){tip.text="Long exposure unavailable";return}
+                    if(name=="Light trails"&&l.nanos<100000000L){tip.text="3 s preview stack  ·  Use a tripod";return}
                     hintBar.visibility=View.GONE;proPanel.visibility=View.VISIBLE
                     pro(l,proPanel){closePro();quickRow()}
                 }
@@ -651,7 +688,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             quickRow()
         }
         fun switch(on:Boolean,scan:Boolean=false,name:String=""){
-            if(counting||lens?.recording==true)return
+            if(counting||lens?.recording==true||lens?.pending==true)return
             val reopen=videoMode||name=="Video"||name=="Cinema"
             val prior=specialMode
             specialMode=name;dial.visibility=View.GONE
@@ -660,7 +697,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             quick.visibility=View.GONE
             scouting=scan;guide=on
             lens?.mode=name.ifEmpty{if(scan)"Scout" else if(on)"Director" else "Photo"}
-            appear(if(scan)scout else if(on)guided else photo)
+            appear(if(name.isNotEmpty())more else if(scan)scout else if(on)guided else photo)
             prefs.edit().putBoolean("guide",guide).apply()
             if(reopen){live();return}
             if(tutorial)endTour()
@@ -670,17 +707,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             refresh();syncZoom();if(name.isEmpty())firstHint()
         }
         more.setOnClickListener{
-            if(lens?.recording!=true)sheet("Capture modes"){dlg->
-                val names=listOf("Master","Light trails","Portrait","Landscape","Street","Macro","Night","Video","Cinema")
-                names.chunked(2).forEach{pair->
-                    slot(row().apply{
-                        pair.forEach{name->
-                            slot(button(name,name==specialMode){dlg.dismiss();switch(false,false,name)},48)
-                        }
-                    },54)
-                }
-                slot(label("Light trails targets ISO 50 and 0.4 s. Cinema requests 24 fps. Availability varies by camera.",14,sand),64)
-            }
+            if(lens?.recording!=true&&!counting)modeCards(specialMode){switch(false,false,it)}
         }
         photo.setOnClickListener{switch(false)}
         guided.setOnClickListener{switch(true)}
@@ -799,7 +826,13 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 captureMirror=front
                 if(tutorial){tutorial=false;overlay.removeAllViews();prefs.edit().putBoolean("tour2",true).apply()}
                 zoomAnimation?.cancel()
-                tip.text="Capturing…";lens?.shoot()
+                val device=lens?:return
+                if(specialMode=="Light trails"&&device.nanos<100000000L){
+                    counting=true
+                    trailStack(v,device)
+                    return
+                }
+                tip.text="Capturing…";device.shoot()
                 val flash=View(this).apply{
                     background=GradientDrawable().apply{setStroke(dp(4),WHITE);setColor(0x60ffffff);cornerRadius=dp(24).toFloat()}
                 }
@@ -807,7 +840,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 flash.animate().alpha(0f).setDuration(310).withEndAction{holder.removeView(flash)}.start()
             }else if(lens==null)live()
         }
-        val shutter=badge("shutter",if(videoMode)"Record or stop" else "Take photograph"){
+        lateinit var shutter:Badge
+        shutter=badge("shutter",if(videoMode)"Record or stop" else "Take photograph"){
             val camera=lens
             if(videoMode&&camera!=null){
                 if(!camera.ready)return@badge
@@ -816,6 +850,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     toast(if(saved)"Saved to Movies/FRAME" else "Clip too short or could not save")
                     live()
                 }else if(camera.record()){
+                    shutter.recording=true;shutter.invalidate()
                     val started=SystemClock.elapsedRealtime()
                     fun elapsed(){
                         if(lens!==camera||!camera.recording)return
@@ -842,6 +877,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 tick()
             }
         }
+        shutter.video=videoMode
         r.slot(row().apply{
             slot(FrameLayout(this@Main).apply{
                 addView(badge("gallery","Edit a photo"){if(lens?.recording!=true)roll()},FrameLayout.LayoutParams(dp(50),dp(50),Gravity.CENTER))
@@ -876,7 +912,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 }
             }
             viewport.addView(HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(modes)},FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(7)})
-            viewport.addView(map,FrameLayout.LayoutParams(dp(78),dp(if(videoMode)139 else 104),Gravity.TOP or Gravity.START).apply{topMargin=dp(64);marginStart=dp(9)})
+            viewport.addView(telemetry,FrameLayout.LayoutParams(-2,dp(28),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(60)})
+            viewport.addView(liveGraph,FrameLayout.LayoutParams(dp(98),dp(52),Gravity.TOP or Gravity.END).apply{topMargin=dp(95);marginEnd=dp(8)})
+            viewport.addView(map,FrameLayout.LayoutParams(dp(78),dp(if(videoMode)139 else 104),Gravity.TOP or Gravity.START).apply{topMargin=dp(95);marginStart=dp(9)})
             viewport.addView(dial,FrameLayout.LayoutParams(-1,dp(58),Gravity.BOTTOM).apply{bottomMargin=dp(54)})
             viewport.addView(HorizontalScrollView(this).apply{
                 isHorizontalScrollBarEnabled=false;addView(zoomRow)
@@ -905,6 +943,48 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let{sensors.registerListener(this,it,SensorManager.SENSOR_DELAY_UI)}
         }
     }
+    // On cameras without a usable slow shutter, accumulate bright moving pixels.
+    private fun trailStack(v:TextureView,device:Lens){
+        val width=minOf(900,v.width).coerceAtLeast(1)
+        val height=width*4/3
+        val total=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+        val next=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(total)
+        val paint=Paint().apply{blendMode=BlendMode.LIGHTEN}
+        val end=SystemClock.elapsedRealtime()+3000L
+        var frames=0
+        fun step(){
+            if(!counting||lens!==device||!active){total.recycle();next.recycle();return}
+            val remaining=end-SystemClock.elapsedRealtime()
+            if(remaining>0&&device.ready){
+                if(runCatching{v.getBitmap(next)}.getOrNull()!=null){
+                    canvas.drawBitmap(next,0f,0f,paint);frames++
+                }
+                tip.text="Stacking   ·   ${(remaining+999)/1000} s   ·   Keep still"
+                v.postDelayed({step()},80)
+                return
+            }
+            next.recycle()
+            if(frames<2){counting=false;total.recycle();tip.text="Stack failed  ·  Try again";return}
+            tip.text="Combining $frames frames…"
+            worker.execute{
+                val bytes=runCatching{
+                    val stream=java.io.ByteArrayOutputStream()
+                    check(total.compress(Bitmap.CompressFormat.JPEG,98,stream))
+                    stream.toByteArray()
+                }.getOrNull()
+                total.recycle()
+                runOnUiThread{
+                    if(counting&&active&&lens===device){
+                        counting=false
+                        if(bytes!=null){captureMirror=false;openPhoto(bytes,0)}
+                        else tip.text="Stack failed  ·  Try again"
+                    }
+                }
+            }
+        }
+        step()
+    }
     fun gestures(v:TextureView,swipe:(Int)->Unit){
         val pinch=ScaleGestureDetector(this,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
             override fun onScale(d:ScaleGestureDetector):Boolean{
@@ -924,7 +1004,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             override fun onDown(e:MotionEvent)=true
             override fun onSingleTapUp(e:MotionEvent):Boolean{
                 val l=lens?:return false
-                if(!l.ready||pinch.isInProgress)return false
+                if(!l.ready||counting||pinch.isInProgress)return false
                 val x=e.x/v.width;val y=e.y/v.height
                 val selected=Spot((x*W).toInt(),(y*H).toInt())
                 if(specialMode=="Macro")l.distance=-1f

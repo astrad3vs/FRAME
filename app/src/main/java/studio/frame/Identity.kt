@@ -139,3 +139,66 @@ fun Main.pressMotion(v:View){
         false
     }
 }
+
+// Vector studies drawn in a shared 100 × 64 coordinate system.
+class ModeArt(ctx:Context,val artIndex:Int):View(ctx){
+    val tint=intArrayOf(0xfff4cb81.toInt(),0xffff845f.toInt(),0xfff7afa5.toInt(),0xff8bd6bb.toInt(),0xffc0b1f6.toInt(),0xffc3dd78.toInt(),0xff86aaff.toInt(),0xffff7779.toInt(),0xff83ddec.toInt())[artIndex]
+    private val pen=Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c:Canvas){
+        c.save()
+        c.scale(width/100f,height/64f)
+        val p=pen
+        p.style=Paint.Style.STROKE;p.strokeWidth=1.1f;p.strokeCap=Paint.Cap.ROUND
+        p.color=tint
+        when(artIndex){
+            0->repeat(4){i->val x=20f+i*20;val y=if(i%2==0)17f else 43f
+                c.drawLine(x,6f,x,57f,p);c.drawCircle(x,y,6f,p)}
+            1->repeat(9){i->p.alpha=255-i*20;c.drawPath(Path().apply{moveTo(-4f,58f-i*3);cubicTo(65f,65f-i*3,-8f,7f+i*2,108f,5f+i)},p)}
+            2->{repeat(5){i->c.drawOval(26f-i*4,3f-i,70f+i*4,61f+i*2,p);p.alpha=145-i*27}
+                p.alpha=255;c.drawOval(40f,15f,56f,36f,p);c.drawArc(29f,40f,67f,73f,199f,141f,false,p)}
+            3->{c.drawCircle(72f,17f,11f,p);repeat(6){i->c.drawPath(Path().apply{
+                moveTo(0f,51f+i*3);lineTo(34f,11f+i*5);lineTo(60f,40f+i*3);lineTo(82f,29f+i*5);lineTo(102f,50f+i*4)},p)}}
+            4->{repeat(12){i->c.drawLine(50f,25f,i*10f-5,66f,p)}
+                repeat(6){i->val x=i*17f;c.drawRect(x,abs(46f-x)*.36f,x+12f,24f,p)}}
+            5->{c.translate(50f,32f);repeat(15){c.drawOval(-8f,-30f,8f,0f,p);c.rotate(24f)}}
+            6->{c.drawArc(14f,4f,66f,56f,25f,245f,false,p);c.drawArc(33f,-7f,79f,43f,83f,148f,false,p)
+                repeat(12){i->val x=52f+i*19%46;val y=6f+i*23%49;c.drawLine(x-2,y,x+2,y,p);c.drawLine(x,y-2,x,y+2,p)}}
+            7->{repeat(22){i->val h=5f+20f*abs(sin(i*.8f)*sin(i*.19f));c.drawLine(8f+i*4,32f-h,8f+i*4,32f+h,p)}}
+            8->{repeat(3){i->c.drawRoundRect(3f+i*5,7f+i*4,97f-i*5,57f-i*4,3f,3f,p)}
+                c.drawPath(Path().apply{moveTo(45f,23f);lineTo(60f,32f);lineTo(45f,41f);close()},p)}
+        }
+        c.restore()
+    }
+}
+fun Main.modeCards(active:String,select:(String)->Unit){
+    sheet("Capture modes"){dlg->
+        val names=listOf("Master","Light trails","Portrait","Landscape","Street","Macro","Night","Video","Cinema")
+        val notes=listOf("Manual · JPEG 100","Long exposure","Soft skin tones","Sky & detail","Muted colour","Close detail","Lift shadows","Motion · H.264","24 fps target")
+        for(i in 0..2)slot(row().apply{
+            for(k in i*3..i*3+2){
+                val name=names[k]
+                val art=ModeArt(this@modeCards,k)
+                val selected=name==active
+                val tile=row(true).apply{
+                    background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf((art.tint and 0xffffff) or 0x4a000000,0xff16161f.toInt())).apply{
+                        cornerRadius=dp(18).toFloat();setStroke(dp(if(selected)2 else 1),if(selected)MINT else 0x34ffffff)
+                    }
+                    addView(art,dp(72),dp(46))
+                    slot(label(name,15,if(selected)MINT else WHITE).apply{typeface=Typeface.DEFAULT_BOLD},26)
+                    slot(label(notes[k],12,art.tint).apply{maxLines=2},32)
+                    contentDescription=name
+                    isSelected=selected
+                    setOnClickListener{dlg.dismiss();select(name)}
+                    pressMotion(this)
+                    if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+                        alpha=0f;translationY=dp(14).toFloat()
+                        animate().alpha(1f).translationY(0f).setStartDelay(k*26L).setDuration(240).start()
+                    }
+                }
+                addView(tile,LinearLayout.LayoutParams(0,dp(118),1f).apply{setMargins(dp(3),0,dp(3),0)})
+            }
+        },125)
+        slot(label("Still looks stay editable. Master saves a full-quality JPEG. Cinema uses the closest available frame rate.",13,sand,true),68)
+    }
+}

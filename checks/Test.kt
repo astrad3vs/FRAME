@@ -45,6 +45,12 @@ fun main(){
     }
     verify(steady.scale>=.86f,"bounded stabilizer crop")
     verify(Grade().forMode("Master")==Grade()&&Grade().forMode("Portrait")!=Grade().forMode("Landscape"),"mode recipe separation")
+    val swatches=IntArray(64*64){0xff000000.toInt() or ((it%64*4) shl 16) or ((it/64*4) shl 8) or (it%199)}
+    val outputs=listOf("Photo","Portrait","Landscape","Street","Macro","Night","Light trails").map{
+        Develop(Grade().forMode(it)).render(swatches.clone(),64,64,0,0,64)
+    }
+    verify(outputs.distinctBy{it.contentHashCode()}.size==7,"Rendered modes produce distinct pixels")
+    verify(outputs.drop(1).all{result->result.indices.count{result[it]!=outputs[0][it]}>3000},"Mode grades affect the image")
     val flat=IntArray(432){0x686868}
     verify(!sceneChanged(flat,IntArray(432){0x707070}),"Scout keeps slight exposure changes")
     verify(sceneChanged(flat,IntArray(432){0xffffff}),"Scout rejects old scene")

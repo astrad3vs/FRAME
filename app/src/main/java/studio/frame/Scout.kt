@@ -114,12 +114,12 @@ class SteadyWindow {
 
 fun Grade.forMode(name:String):Grade{
     val adjustments=when(name){
-        "Portrait"->listOf(2 to -18,3 to 14,6 to 4,19 to -10)
-        "Landscape"->listOf(2 to -28,3 to 18,8 to 16,19 to 12)
-        "Street"->listOf(1 to 18,5 to -10,9 to -14,21 to 8)
-        "Macro"->listOf(18 to 12,19 to 18,2 to -14)
-        "Night"->listOf(2 to -30,3 to 23,5 to -7)
-        "Light trails"->listOf(2 to -25,5 to -12,8 to 10)
+        "Portrait"->listOf(0 to 5,1 to -9,2 to -24,3 to 17,6 to 11,7 to 4,19 to -18,20 to 23,27 to 9)
+        "Landscape"->listOf(1 to 14,2 to -36,3 to 21,6 to -5,8 to 28,18 to 14,19 to 23,38 to 12)
+        "Street"->listOf(1 to 26,2 to -16,5 to -12,6 to 7,9 to -42,21 to 14)
+        "Macro"->listOf(1 to 9,8 to 14,18 to 27,19 to 28,2 to -18,20 to 15)
+        "Night"->listOf(0 to 14,2 to -48,3 to 38,5 to -8,6 to -12,9 to -9,19 to -12)
+        "Light trails"->listOf(1 to 15,2 to -22,5 to -20,8 to 23)
         else->emptyList()
     }
     return adjustments.fold(this){g,(i,v)->g.adjusted(i,g[i]+v)}

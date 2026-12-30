@@ -1,6 +1,17 @@
-# FRAME v0.18 · Android preview
+# FRAME v0.19 · Android preview
 
-**[Download FRAME 0.18 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.18/FRAME-0.18.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.19 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.19/FRAME-0.19.apk)** · Signed APK · Android 10+
+
+## Build 21 · Live mode previews and capture controls
+
+Open **More** for nine illustrated mode cards. Tap the active mode to change it. Photo clears mode settings. The gold dial is the still shutter. Video uses a red circle to record and a square to stop.
+
+- **Master** displays a live RGB histogram, opens available manual controls and requests JPEG quality 100. The editor export quality is separate.
+- **Portrait** warms and softens detail. **Landscape** boosts texture and vibrance with distant focus where available. **Street** adds grain and muted colours. **Night** lifts shadows and cools bright lights. **Macro** starts near and sharpens detail. Tap to return to autofocus. These use editable grades, not synthetic depth effects or multi-frame night capture.
+- The viewfinder approximates colour and contrast alongside film. Texture, grain, local changes and full tonal processing appear in the editor. Save the edit for the look. Save full original bypasses grading.
+- **SCENE** means a hardware scene is requested. **LOOK** indicates processing with standard camera controls. **MF** means manual focus. On lenses without matching scenes the app requests exposure compensation when available.
+- **Light trails** requests a slow exposure. If the set shutter time is under 100 ms, **STACK** combines three seconds of preview frames using the brightest values. Use a tripod. The stack is limited to preview resolution (up to 900 × 1200) and becomes the source image.
+- **Video** targets 30 fps at 8 or 16 Mbps. **Cinema** requests 24 fps at 24 Mbps. Both use the camera's available video sizes and rates. The readout shows requested settings, not measured encoding throughput.
 
 ## Build 20 · Capture modes and steadier zoom
 

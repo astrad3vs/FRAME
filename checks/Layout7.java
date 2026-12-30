@@ -43,13 +43,17 @@ public class Layout7 {
         if(!m.getPage().equals("live"))throw new AssertionError("guest");
         m.setCameraGranted(true);m.live();settle();
         View root=m.getWindow().getDecorView();
-        shot(root,"Camera20");
+        shot(root,"Camera21");
         tap(root,"More");settle();
         for(String name:new String[]{"Master","Light trails","Portrait","Landscape","Street","Macro","Night","Video","Cinema"}){
             if(tree(dialog()).stream().noneMatch(v->v instanceof TextView&&name.equals(((TextView)v).getText().toString())))throw new AssertionError(name);
         }
-        shot(dialog(),"Modes20");
+        shot(dialog(),"Modes21");
         tap(dialog(),"Portrait");settle();
+        shot(root,"Portrait21");
+        for(String mode:new String[]{"Portrait","Landscape","Street","Night","Macro","Light trails"}){
+            if(CompositionKt.monitor(0,85,mode)==null||CompositionKt.monitor(2,85,mode)==null)throw new AssertionError("monitor "+mode);
+        }
         tap(root,"Photo");settle();
         if(!m.getZoomLabel().performLongClick())throw new AssertionError("zoom wheel missing");
         settle();
@@ -92,6 +96,15 @@ public class Layout7 {
         if(fixture.getIso()!=50||fixture.getNanos()!=400000000L)throw new AssertionError("light trails");
         fixture.scene("Macro");
         if(fixture.getDistance()<=0)throw new AssertionError("macro focus");
+        fixture.scene("Landscape");
+        if(fixture.getDistance()!=0f)throw new AssertionError("distant focus");
+        fixture.setEvStep(1f/3f);
+        fixture.scene("Street");
+        if(fixture.getEv()!=-2)throw new AssertionError("street metering");
+        fixture.scene("Video");
+        int rate=fixture.getBitRate();
+        fixture.scene("Cinema");
+        if(fixture.getBitRate()<=rate)throw new AssertionError("cinema bitrate");
         fixture.scene("Photo");
         if(fixture.getNanos()!=0||fixture.getDistance()>=0)throw new AssertionError("mode leaked");
         WorkspaceKt.pro(m,fixture,controls,()->kotlin.Unit.INSTANCE);

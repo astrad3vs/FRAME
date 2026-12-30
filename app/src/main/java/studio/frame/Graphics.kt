@@ -23,6 +23,8 @@ fun brackets(c:Canvas,p:Paint,x:Float,y:Float,r:Float){
 }
 class Badge(context:Context,val kind:String):View(context){
     val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    var video=false
+    var recording=false
     var lit=true
     override fun onDraw(c:Canvas){
         c.save()
@@ -98,15 +100,21 @@ class Badge(context:Context,val kind:String):View(context){
                 p.style=Paint.Style.FILL;c.drawCircle(0f,0f,2.7f,p)
             }
             "shutter"->{
-                val x=width/(2*f)-3f
+                p.strokeWidth=1.25f
+                p.shader=SweepGradient(0f,0f,intArrayOf(MINT,WHITE,0xff8f8db0.toInt(),WHITE,MINT),null)
+                c.drawCircle(0f,0f,22f,p);p.shader=null
+                repeat(32){i->
+                    p.color=if(i%4==0)MINT else 0x75ffffff
+                    c.drawLine(26f,0f,if(i%4==0)30f else 27f,0f,p);c.rotate(11.25f)
+                }
                 p.style=Paint.Style.FILL
-                p.shader=LinearGradient(0f,-20f,0f,20f,intArrayOf(0xf05c5e79.toInt(),0xce23263b.toInt(),0xe0121220.toInt(),0xf34c4050.toInt()),null,Shader.TileMode.CLAMP)
-                c.drawRoundRect(-x,-20f,x,20f,16f,16f,p)
-                p.shader=null;p.color=0x77ffffff;p.style=Paint.Style.STROKE;p.strokeWidth=.8f
-                c.drawRoundRect(-x,-20f,x,20f,16f,16f,p)
-                p.style=Paint.Style.FILL;p.color=WHITE
-                p.shader=LinearGradient(-x,0f,x,0f,intArrayOf(0xffb4efff.toInt(),WHITE,0xffffd38a.toInt()),null,Shader.TileMode.CLAMP)
-                c.drawRoundRect(-x*.74f,-6.8f,x*.74f,6.8f,7f,7f,p);p.shader=null
+                if(video){
+                    p.color=0xffff535a.toInt()
+                    if(recording)c.drawRoundRect(-9f,-9f,9f,9f,3f,3f,p) else c.drawCircle(0f,0f,18f,p)
+                }else{
+                    p.shader=LinearGradient(-14f,-16f,16f,18f,intArrayOf(WHITE,0xffffe6ab.toInt(),MINT),null,Shader.TileMode.CLAMP)
+                    c.drawCircle(0f,0f,18f,p);p.shader=null
+                }
             }
             "help"->{
                 c.drawCircle(0f,0f,11f,p);p.textAlign=Paint.Align.CENTER

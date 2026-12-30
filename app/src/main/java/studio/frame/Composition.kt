@@ -74,7 +74,22 @@ class Pattern(ctx:Context,val index:Int,val flipped:Boolean,val selected:Boolean
 }
 
 // A low latency colour approximation on the preview surface. The JPEG uses Develop.
-fun monitor(stock:Int,mix:Int):Paint?{
+fun monitor(stock:Int,mix:Int,mode:String=""):Paint?{
+    val grade=Grade().forMode(mode)
+    if(grade!=Grade()){
+        val matrix=ColorMatrix().apply{setSaturation(1+grade[9]*.009f+grade[8]*.006f)}
+        val k=1+grade[1]*.006f
+        val light=128*(1-k)+grade[0]*.72f+grade[3]*.22f+grade[2]*.11f
+        val m=ColorMatrix().array
+        for(i in 0..2){
+            m[i*6]=k
+            m[5*i+4]=light+(1-i)*grade[6]*.86f
+        }
+        matrix.postConcat(ColorMatrix(m))
+        val film=monitor(stock,mix)?.colorFilter as? ColorMatrixColorFilter
+        if(film!=null)matrix.postConcat(ColorMatrix().apply{film.getColorMatrix(this)})
+        return Paint().apply{colorFilter=ColorMatrixColorFilter(matrix)}
+    }
     if(stock==0||mix==0)return null
     val t=mix*.01f
     val (contrast,saturation)=when(stock){1->1.12f to .78f;2->.94f to 1.08f;3->1.17f to 1.2f;else->1.24f to 0f}
