@@ -1,6 +1,6 @@
 # FRAME v0.18 · Android preview
 
-**[Download FRAME 0.17 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.17/FRAME-0.17.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.18 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.18/FRAME-0.18.apk)** · Signed APK · Android 10+
 
 ## Build 20 · Capture modes and steadier zoom
 
