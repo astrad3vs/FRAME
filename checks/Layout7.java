@@ -43,7 +43,7 @@ public class Layout7 {
         if(!m.getPage().equals("live"))throw new AssertionError("guest");
         m.setCameraGranted(true);m.live();settle();
         View root=m.getWindow().getDecorView();
-        shot(root,"Camera18");
+        shot(root,"Camera19");
         tap(root,"Scout");settle();
         var texture=(TextureView)tree(root).stream().filter(v->v instanceof TextureView).findFirst().get();
         if(!m.getZoomLabel().performLongClick())throw new AssertionError("Scout crop menu");
@@ -52,13 +52,37 @@ public class Layout7 {
         if(m.getFinder().getProposal().getScale()!=.5f)throw new AssertionError("Scout crop size");
         if(!m.getZoomLabel().getText().toString().equals("1×"))throw new AssertionError("crop changed camera readout");
         m.getFinder().setProposal(new Crop(18,24,1f,.7f));
-        shot(root,"Scout18");
+        shot(root,"Scout19");
+        var selected=m.getFinder().getProposal();
+        for(int a:new int[]{0,1})texture.dispatchTouchEvent(MotionEvent.obtain(0,1,a,5,5,0));
+        if(!selected.equals(m.getFinder().getProposal()))throw new AssertionError("Scout outside tap");
+        float midX=texture.getWidth()/2f,midY=texture.getHeight()/2f;
+        texture.dispatchTouchEvent(MotionEvent.obtain(0,1,0,midX,midY,0));
+        texture.dispatchTouchEvent(MotionEvent.obtain(0,2,2,midX+60,midY,0));
+        texture.dispatchTouchEvent(MotionEvent.obtain(0,3,3,midX+60,midY,0));
+        if(!selected.equals(m.getFinder().getProposal()))throw new AssertionError("cancel moved Scout frame");
         for(int action:new int[]{0,1})texture.dispatchTouchEvent(MotionEvent.obtain(0,1,action,texture.getWidth()/2f,texture.getHeight()/2f,0));
         settle();
         if(!m.getFinder().getExpanded())throw new AssertionError("Scout zoom");
         tap(root,"Rescan");settle();
         if(m.getFinder().getExpanded()||m.getFinder().getProposal()!=null)throw new AssertionError("Scout reset");
         tap(root,"Photo");settle();
+        Lens fixture=new Lens(texture,false,msg->kotlin.Unit.INSTANCE,(bytes,rot)->kotlin.Unit.INSTANCE);
+        var controls=m.row(true);
+        WorkspaceKt.pro(m,fixture,controls,()->kotlin.Unit.INSTANCE);
+        tap(controls,"Quality");
+        if(tree(controls).stream().anyMatch(v->"ISO".equals(v.getContentDescription())))throw new AssertionError("unsupported ISO");
+        fixture.setIsoRange(new android.util.Range<>(50,3200));
+        fixture.setTimeRange(new android.util.Range<>(30000L,500000000L));
+        fixture.setNear(10f);
+        fixture.setCompensation(new android.util.Range<>(-3,3));
+        fixture.setBalances(java.util.List.of(new kotlin.Pair<>("Auto",1),new kotlin.Pair<>("Daylight",5)));
+        WorkspaceKt.pro(m,fixture,controls,()->kotlin.Unit.INSTANCE);
+        for(String tab:new String[]{"ISO","Shutter","EV","Focus","WB","Quality"}){
+            tap(controls,tab);
+            if(tree(controls).stream().filter(v->v instanceof SeekBar).count()!=1)throw new AssertionError(tab);
+        }
+        fixture.close();
         for(String menu:new String[]{"Guides","Film"}){
             tap(root,menu);settle();
             var dlg=org.robolectric.shadows.ShadowDialog.getLatestDialog();

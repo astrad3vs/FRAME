@@ -21,6 +21,12 @@ fun main(){
     fun verify(test:Boolean,name:String){
         check(test){name};passes++;println("PASS $name")
     }
+    val flat=IntArray(432){0x686868}
+    verify(!sceneChanged(flat,IntArray(432){0x707070}),"Scout keeps slight exposure changes")
+    verify(sceneChanged(flat,IntArray(432){0xffffff}),"Scout rejects old scene")
+    verify(!sceneChanged(flat,flat.copyOf().also{it[10]=0}),"Scout ignores local movement")
+    verify(temperatureGains(4200).first<temperatureGains(5200).first && temperatureGains(4200).second>temperatureGains(5200).second,"Kelvin direction")
+    verify((2500..9000 step 100).all{val g=temperatureGains(it);g.first in 1f..4f && g.second in 1f..4f},"Bounded colour gains")
     val ellipse=Mask(exposure=100)
     val pen=Mask(kind=2,strokes=listOf(Dab(.5f,.5f,.1f)))
     val linear=Mask(kind=1)

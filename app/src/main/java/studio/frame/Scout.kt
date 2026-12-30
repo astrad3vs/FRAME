@@ -66,3 +66,22 @@ fun zoomStops(low:Float,high:Float):List<Float>{
     if(high>1f)stops+=high
     return stops
 }
+
+
+// Relative warmth control for cameras accepting manual Bayer gains.
+// Device calibration and the last automatic colour matrix affect the result.
+fun temperatureGains(kelvin:Int):Pair<Float,Float>{
+    val ratio=kelvin.coerceIn(2500,9000)/5200f
+    return (2f*sqrt(ratio)).coerceIn(1f,4f) to (1.7f/ratio).coerceIn(1f,4f)
+}
+
+fun sceneChanged(before:IntArray,after:IntArray):Boolean{
+    if(before.size!=after.size||before.isEmpty())return true
+    var changed=0
+    for(i in before.indices){
+        val a=before[i];val b=after[i]
+        val difference=abs((a and 255)-(b and 255))+abs((a shr 8 and 255)-(b shr 8 and 255))+abs((a shr 16 and 255)-(b shr 16 and 255))
+        if(difference>120)changed++
+    }
+    return changed*3>before.size
+}

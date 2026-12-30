@@ -269,23 +269,93 @@ fun readEdit(text:String):Grade{
         parts.getOrNull(5).orEmpty().split(";").filter{it.isNotBlank()}.map{Mask.decode(it)},readPoints(parts.getOrNull(6)))
 }
 
-fun Main.pro(l:Lens,changed:()->Unit){
-    sheet("Pro controls"){dlg->
-        dlg.setOnDismissListener{changed()}
-        fun update(){if(!l.aim(l.zoom))toast("Camera setting unavailable")}
-        val iso=l.isoRange;val times=l.timeRange
-        if(iso!=null&&times!=null){
-            val speeds=listOf(4000,2000,1000,500,250,125,60,30,15,8,4).filter{times.contains(1000000000L/it)}
-            if(speeds.isNotEmpty()){
-                var index=speeds.indices.minBy{abs(speeds[it]-(if(l.nanos>0)(1000000000L/l.nanos).toInt() else 125))}
-                var sensitivity=iso.clamp(if(l.iso>0)l.iso else 200)
-                fun manual(){l.iso=sensitivity;l.nanos=1000000000L/speeds[index];update()}
-                slot(label("Moving either slider sets both ISO and shutter.",14,sand),46)
-                slot(dial("ISO",sensitivity,iso.lower,iso.upper){sensitivity=it;manual()},76)
-                slot(dial("Shutter",index,0,speeds.lastIndex,{"1/${speeds[it]} s"}){index=it;manual()},76)
+// Keep capture, zoom and the live preview accessible while adjusting a single control.
+fun Main.pro(l:Lens,panel:LinearLayout,close:()->Unit){
+    panel.removeAllViews()
+    val strip=row()
+    val editor=row(true)
+    val title=label("",12,WHITE).apply{letterSpacing=.02f;setSingleLine()}
+    fun summary(){
+        val exposure=if(l.iso>0)"ISO ${l.iso}  ·  1/${1000000000L/l.nanos}s" else "Auto exposure"
+        val focus=if(l.distance<0)"AF" else "MF"
+        val colour=if(l.kelvin>0)"≈${l.kelvin}K" else l.balances.find{it.second==l.balance}?.first?:"Auto"
+        title.text="$exposure   ·   $focus   ·   $colour   ·   JPEG ${l.quality}"
+    }
+    fun update(action:()->Unit){
+        if(!l.ready||lens!==l)return
+        val iso=l.iso;val nanos=l.nanos;val distance=l.distance;val ev=l.ev;val wb=l.balance;val k=l.kelvin
+        action()
+        if(!l.aim(l.zoom)){
+            l.iso=iso;l.nanos=nanos;l.distance=distance;l.ev=ev;l.balance=wb;l.kelvin=k
+            toast("Camera rejected that setting")
+        }
+        summary()
+    }
+    fun tab(name:String,show:()->View){
+        val key=button(name){}.apply{textSize=13f;contentDescription=name}
+        key.setOnClickListener{
+            for(i in 0 until strip.childCount){
+                val item=strip.getChildAt(i) as TextView
+                item.background=indicator(item===key);item.setTextColor(if(item===key)MINT else WHITE)
+            }
+            editor.removeAllViews();editor.slot(show(),76);appear(editor)
+        }
+        strip.addView(key,dp(max(58,name.length*8+24)),dp(48))
+    }
+    val iso=l.isoRange;val times=l.timeRange
+    if(iso!=null&&times!=null){
+        val speeds=listOf(32000,24000,16000,12000,8000,6000,4000,3200,2000,1600,1000,800,500,320,250,160,125,100,80,60,50,40,30,20,15,10,8,4,2,1)
+            .map{1000000000L/it}.filter{times.contains(it)}
+        if(speeds.isNotEmpty()){
+            val values=(listOf(iso.lower,iso.upper,l.meteredIso)+listOf(25,32,40,50,64,80,100,125,160,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200,4000,5000,6400,8000,12800,25600))
+                .filter{iso.contains(it)}.distinct().sorted()
+            tab("ISO"){
+                dial("ISO",values.indices.minBy{abs(values[it]-l.meteredIso)},0,values.lastIndex,{values[it].toString()}){n->
+                    update{l.nanos=times.clamp(l.meteredTime);l.iso=values[n]}
+                }
+            }
+            tab("Shutter"){
+                dial("Shutter",speeds.indices.minBy{abs(speeds[it]-l.meteredTime)},0,speeds.lastIndex,{"1/${1000000000L/speeds[it]} s"}){n->
+                    update{l.iso=iso.clamp(l.meteredIso);l.nanos=speeds[n]}
+                }
             }
         }
-        if(l.near>0)slot(dial("Focus",max(0,(l.distance*100/l.near).roundToInt()),0,100,{"$it% near"}){l.distance=l.near*it/100;update()},76)
-        slot(button("Restore automatic controls",true){l.iso=0;l.nanos=0;l.distance=-1f;l.ev=0;update();dlg.dismiss()},52)
     }
+    l.compensation?.let{range->tab("EV"){
+        dial("EV · Auto exposure",l.ev,range.lower,range.upper,{java.lang.String.format(java.util.Locale.US,"%+.2f",it*l.evStep)}){n->
+            update{l.iso=0;l.nanos=0;l.ev=n}
+        }
+    }}
+    if(l.near>0)tab("Focus"){
+        dial("Focus",if(l.distance<0)0 else 101-(100*l.distance/l.near).roundToInt(),0,101,
+            {when(it){0->"Auto";101->"∞";else->"${it-1}% towards far"}}){n->
+            update{l.distance=if(n==0)-1f else (101-n)*l.near/100f}
+        }
+    }
+    if(l.balances.size>1)tab("WB"){
+        dial("White balance",l.balances.indexOfFirst{it.second==l.balance}.coerceAtLeast(0),0,l.balances.lastIndex,{l.balances[it].first}){n->
+            update{l.kelvin=0;l.balance=l.balances[n].second}
+        }
+    }
+    if(l.kelvinReady)tab("Kelvin"){
+        dial("WB",if(l.kelvin==0)0 else l.kelvin/100-24,0,66,{if(it==0)"Auto" else "≈ ${(it+24)*100} K"}){n->
+            update{l.kelvin=if(n==0)0 else (n+24)*100;l.balance=l.balances.firstOrNull()?.second?:1}
+        }
+    }
+    tab("Quality"){
+        dial(java.lang.String.format(java.util.Locale.US,"%.1f MP  ·  JPEG",l.mega),l.quality,90,100,{"$it%"}){n->
+            l.quality=n;prefs.edit().putInt("sensorQuality",n).apply();summary()
+        }
+    }
+    strip.addView(button("Auto"){
+        update{l.iso=0;l.nanos=0;l.distance=-1f;l.ev=0;l.kelvin=0;l.balance=l.balances.firstOrNull()?.second?:1}
+        strip.getChildAt(0).performClick()
+    },dp(64),dp(48))
+    panel.background=surface(SURFACE,24)
+    panel.slot(row().apply{
+        slot(HorizontalScrollView(this@pro).apply{isHorizontalScrollBarEnabled=false;addView(strip)},48)
+        addView(button("Done"){close()}.apply{textSize=14f;setTextColor(MINT)},dp(60),dp(48))
+    },48)
+    panel.slot(title,22);panel.slot(editor,76)
+    summary();strip.getChildAt(0).performClick();appear(panel)
 }

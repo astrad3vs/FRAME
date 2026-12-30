@@ -150,7 +150,24 @@ class Main:Activity(),SensorEventListener {
         if(size>=24){ typeface=Typeface.DEFAULT_BOLD;letterSpacing=-.04f }
         if(size<=12)letterSpacing=.14f
     }
-    fun pill(color:Int)=GradientDrawable().apply{setColor(color);cornerRadius=dp(32).toFloat()}
+    fun pill(color:Int)=GradientDrawable().apply{
+        cornerRadius=dp(32).toFloat()
+        orientation=GradientDrawable.Orientation.TL_BR
+        when(color){
+            SURFACE,RAISED,INK,CHOSEN,0x2cffffff,MINT->{
+                colors=when(color){
+                    MINT->intArrayOf(0xfffff4cc.toInt(),MINT,0xffffb259.toInt())
+                    CHOSEN->intArrayOf(0xee6b513a.toInt(),0xdd362732.toInt(),0xdd57412e.toInt())
+                    0x2cffffff->intArrayOf(0x644e5270,0x363c445b,0x62564450)
+                    RAISED->intArrayOf(0xed4a4961.toInt(),0xdf242737.toInt(),0xda39465b.toInt())
+                    INK->intArrayOf(0xec252636.toInt(),0xef0b0c12.toInt(),0xe323242d.toInt())
+                    else->intArrayOf(0xe53b3d51.toInt(),0xda171a27.toInt(),0xd7171925.toInt(),0xe3353040.toInt())
+                }
+                setStroke(maxOf(1,dp(1)),if(color==MINT)0x72ffffff else 0x47ffffff)
+            }
+            else->setColor(color)
+        }
+    }
     fun button(t:String,solid:Boolean=false,action:()->Unit)=label(t,16,if(solid)ink else cream).apply{
         typeface=Typeface.create("sans-serif-medium",0)
         if(solid)background=pill(MINT)
@@ -161,9 +178,9 @@ class Main:Activity(),SensorEventListener {
     fun root(name:String):LinearLayout {
         release();page=name
         val r=row(true)
-        r.setBackgroundColor(ink);val inset=dp(if(name=="live"||name=="review")4 else 10);r.setPadding(inset,0,inset,dp(6))
+        val inset=dp(if(name=="live"||name=="review")4 else 10);r.setPadding(inset,0,inset,dp(6))
         val frame=FrameLayout(this)
-        frame.setBackgroundColor(ink)
+        frame.setBackgroundColor(ink);glass(frame)
         frame.setOnApplyWindowInsetsListener{v,i->
             val b=i.getInsetsCompat()
             v.setPadding(b.left,b.top,b.right,b.bottom);i
@@ -369,6 +386,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         lens?.view?.setTransform(null)
         finder.invalidate();updateZoom()
     }
+    fun rescan(){
+        collapseCrop()
+        director=Director();locked=false;finder.proposal=null;finder.point=null;finder.locked=false
+        finder.invalidate();hintUntil=0;tip.text="Finding a shot…"
+    }
     fun reset(){
         collapseCrop()
         zoomAnimation?.cancel()
@@ -405,7 +427,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         top.slot(label("FRAME",17,cream,true).apply{setSingleLine();setAutoSizeTextTypeUniformWithConfiguration(10,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);typeface=Typeface.DEFAULT_BOLD;letterSpacing=-.035f},48)
         val smart=label("Auto zoom",13).apply{
             setOnClickListener{
-                if(scouting){reset();return@setOnClickListener}
+                if(scouting){if(!counting)rescan();return@setOnClickListener}
                 auto=!auto;prefs.edit().putBoolean("auto",auto).apply()
                 setTextColor(if(auto)MINT else sand);text=if(auto)"Auto zoom" else "Zoom off";reset()
             }
@@ -414,12 +436,12 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val v=TextureView(this)
         v.setLayerPaint(monitor(cameraStock,cameraMix))
         val quick=row().apply{background=surface(SURFACE,20);visibility=View.GONE;isClickable=true}
-        val tray=badge("timer","Timer, grid, level and pro controls"){
+        val tray=badge("settings","Timer, grid, level and pro controls"){
             quick.visibility=if(quick.visibility==View.VISIBLE)View.GONE else View.VISIBLE
             if(quick.visibility==View.VISIBLE)appear(quick)
         }
         top.addView(tray,dp(48),dp(48))
-        top.addView(badge("settings","Settings and drafts"){settings()},dp(48),dp(48))
+        top.addView(badge("options","Settings and drafts"){settings()},dp(48),dp(48))
         r.slot(top,52)
 
         val holder=FrameLayout(this)
@@ -432,6 +454,12 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         tip=label("Opening camera…",15,cream)
         tip.textSize=13f;tip.setTextColor(sand)
 
+        val proPanel=row(true).apply{visibility=View.GONE}
+        val hintBar=row()
+        fun closePro(){
+            proPanel.visibility=View.GONE;hintBar.visibility=View.VISIBLE
+            if(scouting&&!finder.expanded)rescan()
+        }
         val gridIcon=badge("grid","Guides"){}
         finder.level=prefs.getBoolean("level",true)
         fun quickRow(){
@@ -466,8 +494,15 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     quickRow()
                 },dp(48),dp(48))
             }
-            if(l!=null&&(l.near>0||l.isoRange!=null&&l.timeRange!=null))
-                key("Pro",l.iso>0||l.distance>=0){pro(l){quickRow()}}
+            if(l!=null)key("Pro",l.iso>0||l.distance>=0||l.kelvin>0||l.balance!=1||l.ev!=0){
+                if(!l.ready||counting)return@key
+                quick.visibility=View.GONE
+                if(proPanel.visibility==View.VISIBLE){closePro();return@key}
+                if(tutorial)endTour()
+                if(finder.expanded)collapseCrop()
+                hintBar.visibility=View.GONE;proPanel.visibility=View.VISIBLE
+                pro(l,proPanel){closePro();quickRow()}
+            }
         }
         quickRow()
         val film=FrameLayout(this).apply{
@@ -528,6 +563,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         var syncZoom:()->Unit={}
         fun switch(on:Boolean,scan:Boolean=false){
+            if(counting)return
             hintUntil=0
             quick.visibility=View.GONE
             scouting=scan;guide=on
@@ -540,7 +576,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         guided.setOnClickListener{switch(true)}
         scout.setOnClickListener{switch(true,true)}
         zoomLabel=label("1×",15,MINT).apply{setOnClickListener{reset()};contentDescription="Reset zoom and guidance"}
-        val zoomRow=row()
+        val zoomRow=row().apply{background=surface(SURFACE,26)}
         zoomKey(zoomLabel,true)
         zoomLabel.setOnLongClickListener{
             if(!scouting||tutorial||counting)return@setOnLongClickListener false
@@ -602,7 +638,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         syncZoom()
         val modes=row().apply{
-            background=pill(0x63000000)
+            background=surface(SURFACE,28)
             addView(photo,dp(68),dp(48));addView(guided,dp(92),dp(48));addView(scout,dp(68),dp(48))
         }
         listOf(photo,guided,scout).forEach{
@@ -611,7 +647,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         tip.background=surface(SURFACE,24)
         tip.setPadding(dp(12),0,dp(12),0);tip.maxLines=2
-        r.slot(row().apply{
+        r.slot(proPanel,146)
+        r.slot(hintBar.apply{
             addView(gridIcon,dp(58),dp(48))
             slot(FrameLayout(this@Main).apply{
                 addView(tip,FrameLayout.LayoutParams(-1,dp(44),Gravity.CENTER).apply{setMargins(dp(5),0,dp(5),0)})
@@ -624,7 +661,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             if(counting||tutorial)return@setOnClickListener
             if(scouting){
                 val crop=finder.proposal
-                if(crop!=null&&!finder.expanded)expandCrop(v,crop) else if(!counting)reset()
+                if(crop!=null&&!finder.expanded)expandCrop(v,crop) else if(finder.expanded)collapseCrop() else rescan()
             }else if(guide)smart.performClick() else tray.performClick()
         }
         fun capture(){
@@ -645,6 +682,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
         val shutter=badge("shutter","Take photograph"){
             if(!counting){
+                if(proPanel.visibility==View.VISIBLE&&timerSeconds>0){proPanel.visibility=View.GONE;hintBar.visibility=View.VISIBLE}
                 val target=lens
                 var seconds=timerSeconds
                 counting=true
@@ -682,6 +720,12 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 clipToOutline=true;addView(v);addView(local)
             }
             holder.addView(viewport,0,FrameLayout.LayoutParams(w,w*4/3,Gravity.CENTER))
+            holder.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->
+                val side=min(holder.width,holder.height*3/4)
+                if(side>0&&side!=viewport.layoutParams.width){
+                    viewport.layoutParams=FrameLayout.LayoutParams(side,side*4/3,Gravity.CENTER)
+                }
+            }
             viewport.addView(modes,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(7)})
             viewport.addView(HorizontalScrollView(this).apply{
                 isHorizontalScrollBarEnabled=false;addView(zoomRow)
@@ -756,7 +800,17 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }
         })
         var sx=0f;var sy=0f;var multi=false;var manual:Crop?=null
+        var travelled=false
         v.setOnTouchListener{_,event->
+            if(counting||busy)return@setOnTouchListener true
+            if(event.actionMasked==MotionEvent.ACTION_CANCEL){
+                pinch.onTouchEvent(event)
+                if(manual!=null){finder.proposal=manual;finder.invalidate()}
+                if(multi&&scouting)rescan()
+                manual=null;multi=false
+                return@setOnTouchListener true
+            }
+            if(event.actionMasked==0)travelled=false
             if(scouting&&finder.expanded&&event.pointerCount>1){
                 collapseCrop();finder.proposal=null;multi=true;manual=null
             }
@@ -777,9 +831,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 }
             }
             manual?.let{crop->
-                if(event.actionMasked==1&&hypot(event.x-sx,event.y-sy)<dp(8)){
+                if(hypot(event.x-sx,event.y-sy)>=dp(8))travelled=true
+                if(event.actionMasked==1&&!travelled){
                     manual=null;expandCrop(v,crop);return@setOnTouchListener true
                 }
+                if(!travelled)return@setOnTouchListener true
                 finder.proposal=crop.copy(
                     left=(crop.left+W*(event.x-sx)/v.width).roundToInt().coerceIn(0,(W*(1-crop.scale)).toInt()),
                     top=(crop.top+H*(event.y-sy)/v.height).roundToInt().coerceIn(0,(H*(1-crop.scale)).toInt()))
@@ -792,13 +848,17 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 swipe(if(delta<0)1 else -1);return@setOnTouchListener true
             }
             if(!tutorial&&scouting){
-                if(event.actionMasked==MotionEvent.ACTION_UP)reset()
+                if(event.actionMasked==MotionEvent.ACTION_UP&&finder.proposal==null)rescan()
             }else if(!tutorial){pinch.onTouchEvent(event);gesture.onTouchEvent(event)}
             true
         }
     }
     fun watch(v:TextureView){
         val l=lens?:return
+        fun sample(b:Bitmap):IntArray{
+            val small=Bitmap.createScaledBitmap(b,18,24,true)
+            return IntArray(432).also{small.getPixels(it,0,18,0,0,18,24);if(small!==b)small.recycle()}
+        }
         val poll=object:Runnable{
             override fun run(){
                 if(lens!==l||!active||!l.ready)return
@@ -806,26 +866,34 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 if(scouting){
                     val view=finder
                     val ticket=director
-                    val input=v.getBitmap(360,480)
+                    val input=runCatching{v.getBitmap(360,480)}.getOrNull()
                     if(input==null){v.postDelayed(this,200);return}
                     val started=SystemClock.uptimeMillis()
+                    val reference=sample(input)
                     view.scanStart=started;view.invalidate()
                     tip.text="LOOKING"
                     worker.execute{
                         val small=Bitmap.createScaledBitmap(input,W,H,true)
                         val p=IntArray(W*H);small.getPixels(p,0,W,0,0,W,H)
                         small.recycle()
-                        val candidate=Scout.choose(p){c->score{it.rate(input,Spot(c.left+42,c.top+56),1f/.7f)}}
+                        val candidate=runCatching{Scout.choose(p){c->score{it.rate(input,Spot(c.left+42,c.top+56),1f/.7f)}}}.getOrNull()
                         input.recycle()
                         v.postDelayed({
                             if(lens===l&&active){
-                                if(scouting&&ticket===director&&!tutorial&&l.ready&&!locked){
+                                if(scouting&&ticket===director&&!tutorial&&l.ready&&!locked&&!counting){
+                                    val current=runCatching{v.getBitmap(18,24)}.getOrNull()
+                                    val moved=current!=null&&sceneChanged(reference,sample(current))
+                                    current?.recycle()
+                                    if(moved){
+                                        view.scanStart=0;view.invalidate();tip.text="Hold steady for Scout"
+                                        v.postDelayed(this,220);return@postDelayed
+                                    }
                                     locked=true;view.scanStart=0;view.proposal=candidate;view.invalidate()
                                     tip.text=if(candidate==null)"No clear crop   ·   Rescan or shoot full" else "Found a shot  ·  Tap to reframe"
                                 }
                                 v.postDelayed(this,180)
                             }
-                        },(1400L-(SystemClock.uptimeMillis()-started)).coerceAtLeast(0L))
+                        },(620L-(SystemClock.uptimeMillis()-started)).coerceAtLeast(0L))
                     }
                     return
                 }

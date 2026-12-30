@@ -1,6 +1,16 @@
-# FRAME v0.16 · Android preview
+# FRAME v0.17 · Android preview
 
 **[Download FRAME 0.16 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.16/FRAME-0.16.apk)** · Signed APK · Android 10+
+
+## Build 19 · Live Pro controls, Scout fixes and glass styling
+
+Open the sliders icon above the viewfinder and tap **Pro**. Scroll the control strip sideways. Pick a setting, move the slider and watch the live preview. Tap Done to keep the changes for that camera session. Auto restores exposure, focus and white balance. Switching cameras or reopening the camera resets sensor controls.
+
+- ISO and shutter work together. Adjusting either starts manual exposure with the companion value taken from the latest meter reading when available. EV switches back to automatic exposure.
+- Focus runs from Auto through near to infinity. WB lists camera presets. Approximate Kelvin uses manual channel gains and a camera colour matrix on supported hardware. It is not a calibrated temperature measurement.
+- Quality selects 90–100% capture JPEG quality, saved on this phone. FRAME requests the largest regular JPEG size matching the preview aspect ratio. The edited export has its own quality and memory limits. Maximum quality may increase file size and capture time.
+- Scout checks for a changed scene before displaying a result. Rescan preserves camera zoom. An outside tap leaves a chosen frame alone and cancelling a drag restores its position.
+- Translucent panels, animated light gradients and glass highlights are preview and navigation effects only.
 
 ## Build 18 · Viewfinder and camera zoom
 

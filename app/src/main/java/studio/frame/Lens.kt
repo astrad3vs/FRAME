@@ -46,9 +46,43 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
     private var digitalLimit=1f
     var maximum=1f
     var mega=0f
+    var quality=view.context.getSharedPreferences("shoot",0).getInt("sensorQuality",96).coerceIn(90,100)
+    var balance=CaptureRequest.CONTROL_AWB_MODE_AUTO
+    var balances=listOf<Pair<String,Int>>()
+    var evStep=1f
+    private var manualColour=false
+    var kelvin=0
+    val customWB get()=manualColour
+    private var colourMatrix:android.hardware.camera2.params.ColorSpaceTransform?=null
+    private var lastIso=0
+    private var lastTime=0L
+    val meteredIso get()=if(iso>0)iso else lastIso.takeIf{it>0}?:100
+    val meteredTime get()=if(nanos>0)nanos else lastTime.takeIf{it>0}?:8000000L
+    private val readings=object:CameraCaptureSession.CaptureCallback(){
+        override fun onCaptureCompleted(s:CameraCaptureSession,r:CaptureRequest,result:TotalCaptureResult){
+            if(closed)return
+            if(iso==0){
+                result[CaptureResult.SENSOR_SENSITIVITY]?.let{lastIso=it}
+                result[CaptureResult.SENSOR_EXPOSURE_TIME]?.let{lastTime=it}
+            }
+            if(kelvin==0)result[CaptureResult.COLOR_CORRECTION_TRANSFORM]?.let{colourMatrix=it}
+        }
+    }
+    val kelvinReady get()=customWB&&colourMatrix!=null
+    private fun applyBalance(p:CaptureRequest.Builder){
+        val matrix=colourMatrix
+        if(kelvin>0&&matrix!=null&&manualColour){
+            val gains=temperatureGains(kelvin)
+            p.set(CaptureRequest.CONTROL_AWB_MODE,0)
+            p.set(CaptureRequest.COLOR_CORRECTION_MODE,CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
+            p.set(CaptureRequest.COLOR_CORRECTION_TRANSFORM,matrix)
+            p.set(CaptureRequest.COLOR_CORRECTION_GAINS,android.hardware.camera2.params.RggbChannelVector(gains.first,1f,1f,gains.second))
+        }else if(balances.isNotEmpty())p.set(CaptureRequest.CONTROL_AWB_MODE,balance)
+    }
     var zoom=1f
     val ready get()=session!=null && !closed && !pending
     private fun configure(p:CaptureRequest.Builder){
+        applyBalance(p)
         p.set(CaptureRequest.CONTROL_AF_MODE,if(distance>=0)0 else af)
         if(distance>=0)p.set(CaptureRequest.LENS_FOCUS_DISTANCE,distance)
         if(iso>0&&nanos>0){
@@ -97,7 +131,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
         return try{
             val p=c.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
             p.addTarget(surface!!);configure(p)
-            session!!.setRepeatingRequest(p.build(),null,handler)
+            session!!.setRepeatingRequest(p.build(),readings,handler)
             true
         }catch(e:Exception){
             ratioRequest=priorRatio;crop=previous;zoom=previousZoom;spot=previousSpot;false
@@ -113,8 +147,14 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             } ?: return fail()
             val info=manager.getCameraCharacteristics(id)
             compensation=info[CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE]?.takeIf{it.upper>it.lower}
+            evStep=info[CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP]?.toFloat()?:1f
+            val wb=info[CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES]?:intArrayOf()
+            balances=listOf("Auto" to 1,"Tungsten" to 2,"Fluorescent" to 3,"Warm tubes" to 4,"Daylight" to 5,"Cloudy" to 6,"Twilight" to 7,"Shade" to 8).filter{it.second in wb}
+            balance=balances.firstOrNull()?.second?:1
             val caps=info[CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES]?:intArrayOf()
-            if(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in caps){
+            manualColour=0 in wb && CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING in caps &&
+                info.availableCaptureRequestKeys.containsAll(listOf(CaptureRequest.COLOR_CORRECTION_TRANSFORM,CaptureRequest.COLOR_CORRECTION_GAINS,CaptureRequest.COLOR_CORRECTION_MODE))
+            if(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in caps && 0 in (info[CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES]?:intArrayOf())){
                 isoRange=info[CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE]
                 timeRange=info[CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE]
             }
@@ -141,7 +181,9 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
                 return pool.minBy { abs(it.width.toDouble()/it.height-4.0/3)*100000-it.width }
             }
             val size=choose(map.getOutputSizes(SurfaceTexture::class.java),1920)
-            val still=choose(map.getOutputSizes(ImageFormat.JPEG),4200)
+            val stills=map.getOutputSizes(ImageFormat.JPEG)
+            val still=stills.filter{abs(it.width.toDouble()/it.height-size.width.toDouble()/size.height)<.015}
+                .maxByOrNull{it.width.toLong()*it.height}?:choose(stills,Int.MAX_VALUE)
             mega=still.width*still.height/1000000f
             texture.setDefaultBufferSize(size.width,size.height)
             val target=Surface(texture)
@@ -170,7 +212,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
                                     val p=c.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
                                     p.addTarget(target)
                                     p.set(CaptureRequest.CONTROL_AF_MODE,af)
-                                    s.setRepeatingRequest(p.build(),null,handler)
+                                    s.setRepeatingRequest(p.build(),readings,handler)
                                     status("")
                                 }catch(e:Exception){ fail() }
                             }
@@ -195,7 +237,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             configure(p)
             if(detail)p.set(CaptureRequest.EDGE_MODE,CaptureRequest.EDGE_MODE_HIGH_QUALITY)
             if(denoise)p.set(CaptureRequest.NOISE_REDUCTION_MODE,CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
-            p.set(CaptureRequest.JPEG_QUALITY,96.toByte())
+            p.set(CaptureRequest.JPEG_QUALITY,quality.toByte())
             s.capture(p.build(),object:CameraCaptureSession.CaptureCallback(){
                 override fun onCaptureFailed(s:CameraCaptureSession,r:CaptureRequest,f:CaptureFailure)=fail()
             },handler)

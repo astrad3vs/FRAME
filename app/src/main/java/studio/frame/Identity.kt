@@ -9,10 +9,46 @@ import kotlin.math.*
 const val SURFACE=0xff141416.toInt()
 const val RAISED=0xff232326.toInt()
 const val CHOSEN=0xff36312a.toInt()
+// Translucent material with a cool rim and warm lower reflection. Keep the photo untouched.
 fun Main.surface(color:Int=SURFACE,radius:Int=18)=pill(color).apply{
     cornerRadius=dp(radius).toFloat()
-    if(color==SURFACE)colors=intArrayOf(0xff1d1d20.toInt(),0xff111113.toInt())
-    setStroke(maxOf(1,dp(1)),0x22ffffff)
+    setStroke(maxOf(1,dp(1)),0x50ffffff)
+}
+
+class GlassField(ctx:Context):View(ctx){
+    private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    private var light:Shader?=null
+    private val drift=Matrix()
+    var phase=1f
+        set(value){field=value;invalidate()}
+    override fun onSizeChanged(w:Int,h:Int,oldW:Int,oldH:Int){
+        if(w==0||h==0)return
+        val blue=RadialGradient(w*.04f,h*.07f,w*.84f,0x84565299.toInt(),0x001c295c,Shader.TileMode.CLAMP)
+        val amber=RadialGradient(w*.97f,h*.97f,w*.89f,0x926b4025.toInt(),0x00271719,Shader.TileMode.CLAMP)
+        val teal=RadialGradient(w*.1f,h*.85f,w*.60f,0x5935727c,0x000e3145,Shader.TileMode.CLAMP)
+        light=ComposeShader(ComposeShader(blue,amber,PorterDuff.Mode.SCREEN),teal,PorterDuff.Mode.SCREEN)
+    }
+    override fun onDraw(c:Canvas){
+        c.drawColor(0xff070811.toInt())
+        drift.setTranslate(width*.26f*(phase-1f),height*.12f*(1f-phase))
+        light?.setLocalMatrix(drift);p.shader=light;c.drawPaint(p)
+    }
+}
+fun Main.glass(body:FrameLayout){
+    val light=GlassField(this)
+    body.addView(light,0,FrameLayout.LayoutParams(-1,-1))
+    if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+        light.phase=0f
+        val sweep=android.animation.ValueAnimator.ofFloat(0f,1f).apply{
+            duration=820
+            interpolator=android.view.animation.DecelerateInterpolator()
+            addUpdateListener{light.phase=it.animatedFraction}
+        }
+        light.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+            override fun onViewAttachedToWindow(v:View){sweep.start()}
+            override fun onViewDetachedFromWindow(v:View){sweep.cancel()}
+        })
+    }
 }
 fun Main.section(title:String)=label(title.uppercase(),12,sand,true).apply{
     setPadding(dp(6),0,0,0);typeface=Typeface.create("sans-serif-medium",0)
@@ -98,8 +134,8 @@ fun Main.indicator(active:Boolean)=android.graphics.drawable.LayerDrawable(array
 fun Main.pressMotion(v:View){
     if(!android.animation.ValueAnimator.areAnimatorsEnabled())return
     v.setOnTouchListener{view,event->
-        if(event.actionMasked==0)view.animate().scaleX(.955f).scaleY(.955f).setDuration(70).start()
-        if(event.actionMasked==1||event.actionMasked==3)view.animate().scaleX(1f).scaleY(1f).setDuration(115).start()
+        if(event.actionMasked==0)view.animate().scaleX(.92f).scaleY(.94f).setInterpolator(android.view.animation.DecelerateInterpolator()).setDuration(85).start()
+        if(event.actionMasked==1||event.actionMasked==3)view.animate().scaleX(1f).scaleY(1f).setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).setDuration(310).start()
         false
     }
 }

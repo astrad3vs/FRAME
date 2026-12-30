@@ -100,12 +100,13 @@ class Badge(context:Context,val kind:String):View(context){
             "shutter"->{
                 val x=width/(2*f)-3f
                 p.style=Paint.Style.FILL
-                p.shader=LinearGradient(0f,-20f,0f,20f,0xff242426.toInt(),0xff0b0b0c.toInt(),Shader.TileMode.CLAMP)
+                p.shader=LinearGradient(0f,-20f,0f,20f,intArrayOf(0xf05c5e79.toInt(),0xce23263b.toInt(),0xe0121220.toInt(),0xf34c4050.toInt()),null,Shader.TileMode.CLAMP)
                 c.drawRoundRect(-x,-20f,x,20f,16f,16f,p)
-                p.shader=null;p.color=0x52ffffff;p.style=Paint.Style.STROKE;p.strokeWidth=.8f
+                p.shader=null;p.color=0x77ffffff;p.style=Paint.Style.STROKE;p.strokeWidth=.8f
                 c.drawRoundRect(-x,-20f,x,20f,16f,16f,p)
                 p.style=Paint.Style.FILL;p.color=WHITE
-                c.drawRoundRect(-x*.74f,-6.8f,x*.74f,6.8f,7f,7f,p)
+                p.shader=LinearGradient(-x,0f,x,0f,intArrayOf(0xffb4efff.toInt(),WHITE,0xffffd38a.toInt()),null,Shader.TileMode.CLAMP)
+                c.drawRoundRect(-x*.74f,-6.8f,x*.74f,6.8f,7f,7f,p);p.shader=null
             }
             "help"->{
                 c.drawCircle(0f,0f,11f,p);p.textAlign=Paint.Align.CENTER
