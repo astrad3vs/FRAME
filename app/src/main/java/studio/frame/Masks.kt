@@ -156,7 +156,7 @@ fun Main.maskStudio(){
     fun LinearLayout.chip(t:String,active:Boolean,click:()->Unit){
         addView(button(t){click()}.apply{
             textSize=14f;setPadding(dp(14),0,dp(14),0);minWidth=dp(52)
-            if(active){background=pill(CHOSEN);setTextColor(MINT)}
+            if(active){background=activeTab();setTextColor(INK)}
         },-2,dp(48))
     }
     fun parameters(){
@@ -259,6 +259,7 @@ fun Main.maskStudio(){
         remember(before);editMode=2;review()
     }
     root.slot(row().apply{
+        background=surface(INK,26)
         slot(button("Cancel"){review()},48)
         slot(label("Masks",17),48)
         addView(badge("undo","Undo mask edit"){

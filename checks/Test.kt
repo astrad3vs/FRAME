@@ -21,6 +21,18 @@ fun main(){
     fun verify(test:Boolean,name:String){
         check(test){name};passes++;println("PASS $name")
     }
+    verify(assess(IntArray(144*192){0x808080},144)==Fault.CLEAN,"Ignore uniform surfaces")
+    val noisy=IntArray(144*192){(90+kotlin.random.Random(it).nextInt(70))*0x010101}
+    verify(assess(noisy,144)==Fault.GRAIN,"Flag noise")
+    val soft=IntArray(144*192){(120+70*sin((it%144)*.12)).toInt()*0x010101}
+    verify(assess(soft,144)==Fault.SOFT,"Flag blurred gradient")
+    val clean=Grade().adjusted(18,22).protect(Fault.GRAIN)
+    verify(clean[18]==0&&clean[19]<0,"Keep noise out of sharpening")
+    val match=matchReference(Grade(),listOf(95,60,50,2,100),listOf(150,40,90,45,0))
+    verify(match[0]>0&&match[1]<0&&match[6]==12&&match[8]==12,"Bound portrait reference transfer")
+    val notes=critique(Fault.VEIL,listOf("Low contrast · Already covered"),Spot(10,75,false,"bird",.8f,.1f))
+    verify(notes.size==2&&notes.last().contains("bird"),"Avoid repeated critique")
+    verify(retakeCue("Soft edges")==Fault.SOFT.cue,"Retake guidance")
     val steady=SteadyWindow()
     steady.reset(1f)
     steady.sample(1000000000L,.06f,.03f,1f,26f)
@@ -230,6 +242,9 @@ fun main(){
     verify(spotLight[0]==palette[0]&&spotLight[80*W+60]!=palette[80*W+60],"Selective relighting")
     verify(Grade(stock=2).adjusted(6,5).stock==2,"Look retained under manual edit")
     verify(Scout.choose(IntArray(W*H){0xffffff})==null,"Scout rejects entirely clipped frame")
+    verify(Scout.choose(plain,Spot(10,72,false,"bird",.9f,.25f))==null,"Scout keeps full image for tight crop")
+    verify(Scout.choose(plain,Spot(17,70,false,"bird",.9f,.06f))!!.left<=9,"Scout protects edge subject")
+    verify(restored.predict(descriptor.take(4)+100,base)==base,"Separate portrait preferences")
     val neutralScout=Scout.choose(plain)!!
     verify(neutralScout.left==18&&neutralScout.top==24,"Scout centres tied candidates")
     var calls=0

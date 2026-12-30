@@ -12,7 +12,7 @@ const val CHOSEN=0xff36312a.toInt()
 // Translucent material with a cool rim and warm lower reflection. Keep the photo untouched.
 fun Main.surface(color:Int=SURFACE,radius:Int=18)=pill(color).apply{
     cornerRadius=dp(radius).toFloat()
-    setStroke(maxOf(1,dp(1)),0x50ffffff)
+    setStroke(maxOf(1,dp(1)),0x23ffffff)
 }
 
 class GlassField(ctx:Context):View(ctx){
@@ -23,13 +23,13 @@ class GlassField(ctx:Context):View(ctx){
         set(value){field=value;invalidate()}
     override fun onSizeChanged(w:Int,h:Int,oldW:Int,oldH:Int){
         if(w==0||h==0)return
-        val blue=RadialGradient(w*.04f,h*.07f,w*.84f,0x353e4c69.toInt(),0x001c295c,Shader.TileMode.CLAMP)
-        val amber=RadialGradient(w*.97f,h*.97f,w*.89f,0x66432f16.toInt(),0x00271719,Shader.TileMode.CLAMP)
-        val teal=RadialGradient(w*.1f,h*.85f,w*.60f,0x2821394c,0x000e3145,Shader.TileMode.CLAMP)
+        val blue=RadialGradient(w*.04f,h*.07f,w*.84f,0x233d4656.toInt(),0x001c295c,Shader.TileMode.CLAMP)
+        val amber=RadialGradient(w*.97f,h*.97f,w*.89f,0x523b2914.toInt(),0x00271719,Shader.TileMode.CLAMP)
+        val teal=RadialGradient(w*.1f,h*.85f,w*.60f,0x1915191e,0x000e3145,Shader.TileMode.CLAMP)
         light=ComposeShader(ComposeShader(blue,amber,PorterDuff.Mode.SCREEN),teal,PorterDuff.Mode.SCREEN)
     }
     override fun onDraw(c:Canvas){
-        c.drawColor(0xff070811.toInt())
+        c.drawColor(0xff080809.toInt())
         drift.setTranslate(width*.26f*(phase-1f),height*.12f*(1f-phase))
         light?.setLocalMatrix(drift);p.shader=light;c.drawPaint(p)
     }
@@ -55,14 +55,14 @@ fun Main.section(title:String)=label(title.uppercase(),12,sand,true).apply{
 }
 fun Main.entry(title:String,action:()->Unit)=row().apply{
     contentDescription=title
-    background=surface(SURFACE,25);pressMotion(this)
+    background=surface(SURFACE,17);pressMotion(this)
     setPadding(dp(16),0,dp(14),0)
     slot(label(title,15,cream,true),50)
-    addView(label("›",24,sand),dp(20),dp(46))
+    addView(label("›",24,MINT),dp(20),dp(46))
     setOnClickListener{if(!busy)action()}
 }
 fun Main.handle()=FrameLayout(this).apply{
-    addView(View(this@handle).apply{background=pill(0xff686861.toInt())},FrameLayout.LayoutParams(dp(34),dp(4),Gravity.CENTER))
+    addView(View(this@handle).apply{background=pill(0xffaaa394.toInt())},FrameLayout.LayoutParams(dp(34),dp(4),Gravity.CENTER))
 }
 class HorizonArt(ctx:Context):View(ctx){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -206,10 +206,10 @@ fun Main.modeCards(active:String,select:(String)->Unit){
 // Separate the instrument surface from the canvas without outlining every button.
 fun Main.studioPanel(radius:Int=18)=android.graphics.drawable.GradientDrawable(
     android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-    intArrayOf(0xff222427.toInt(),0xff131417.toInt())
+    intArrayOf(0xff29292b.toInt(),0xff18181a.toInt(),0xff101011.toInt())
 ).apply{
     val r=dp(radius).toFloat()
     cornerRadii=floatArrayOf(r,r,r,r,0f,0f,0f,0f)
 }
 fun Main.activeTab()=android.graphics.drawable.InsetDrawable(
-    pill(MINT).apply{cornerRadius=dp(11).toFloat()},dp(2),dp(6),dp(2),dp(6))
+    pill(MINT).apply{cornerRadius=dp(28).toFloat()},dp(2),dp(6),dp(2),dp(6))

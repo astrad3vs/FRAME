@@ -32,17 +32,22 @@ object Scout {
         return score
     }
 
-    fun choose(p:IntArray,judge:((Crop)->Float?)?=null):Crop?{
+    fun choose(p:IntArray,subject:Spot?=null,judge:((Crop)->Float?)?=null):Crop?{
         val options=mutableListOf<Crop>()
         for(top in 0..48 step 12)for(left in 0..36 step 9){
             if(glare(p,left+42,top+56))continue
+            // Avoid cutting through a confident subject. Reject impossible crops.
+            if(subject!=null){
+                val margin=(sqrt(subject.area)*.36f).coerceIn(.045f,.24f)
+                if(abs(subject.x-left-42)>42-W*margin || abs(subject.y-top-56)>56-H*margin)continue
+            }
             val score=rate(p,left,top)
             options+=Crop(left,top,score)
         }
         if(options.isEmpty())return null
         val centre=options.find{it.left==18&&it.top==24}
         val short=options.sortedByDescending{it.rating}.take(3).toMutableList()
-        if(centre!=null&&centre !in short)short[2]=centre
+        if(centre!=null&&centre !in short)short[short.lastIndex]=centre
         if(judge!=null){
             val scores=short.mapNotNull{judge(it)}
             if(scores.size==short.size)return short[scores.indices.maxBy{scores[it]+if(short[it]==centre).03f else 0f}]

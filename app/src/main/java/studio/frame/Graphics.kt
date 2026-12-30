@@ -39,13 +39,26 @@ class Badge(context:Context,val kind:String):View(context){
         }
         when(kind){
             "mark"->{
-                val spectrum=intArrayOf(0xff84caff.toInt(),0xffb09aff.toInt(),WHITE,MINT,0xffff737e.toInt())
-                p.strokeWidth=2.8f
-                spectrum.forEachIndexed{i,color->
-                    p.color=color
-                    c.drawLine(-10f,0f,if(i==2)14f else 11f,(i-2)*5.3f,p)
+                p.color=MINT;p.strokeWidth=2.6f
+                brackets(c,p,0f,0f,12f)
+                c.rotate(-18f)
+                repeat(6){
+                    p.color=if(it<3)MINT else WHITE
+                    c.drawLine(-5f,-7f,4f,-4f,p)
+                    c.rotate(60f)
                 }
-                p.color=WHITE;p.style=Paint.Style.FILL;c.drawCircle(-9f,0f,3.8f,p)
+            }
+            "vision"->{
+                c.drawRoundRect(-15f,-15f,7f,8f,4f,4f,p)
+                p.style=Paint.Style.FILL
+                c.drawRoundRect(-7f,-7f,15f,15f,4f,4f,p)
+            }
+            "zebra"->{
+                c.drawRoundRect(-15f,-12f,15f,12f,3f,3f,p)
+                c.save();c.clipRect(-15f,-12f,15f,12f)
+                p.strokeWidth=3f
+                for(k in -3..3)c.drawLine(k*9f-9f,12f,k*9f+9f,-12f,p)
+                c.restore()
             }
             "gallery"->{
                 c.drawRoundRect(-11f,-10f,11f,10f,3f,3f,p)
@@ -101,7 +114,7 @@ class Badge(context:Context,val kind:String):View(context){
             }
             "shutter"->{
                 p.strokeWidth=1.25f
-                p.shader=SweepGradient(0f,0f,intArrayOf(MINT,WHITE,0xff8f8db0.toInt(),WHITE,MINT),null)
+                p.shader=SweepGradient(0f,0f,intArrayOf(MINT,WHITE,0xffb98846.toInt(),WHITE,MINT),null)
                 c.drawCircle(0f,0f,22f,p);p.shader=null
                 repeat(32){i->
                     p.color=if(i%4==0)MINT else 0x75ffffff
@@ -113,7 +126,7 @@ class Badge(context:Context,val kind:String):View(context){
                     p.color=0xffff535a.toInt()
                     if(recording)c.drawRoundRect(-9f,-9f,9f,9f,3f,3f,p) else c.drawCircle(0f,0f,18f,p)
                 }else{
-                    p.shader=LinearGradient(-14f,-16f,16f,18f,intArrayOf(WHITE,0xffffe6ab.toInt(),MINT),null,Shader.TileMode.CLAMP)
+                    p.shader=LinearGradient(-14f,-16f,16f,18f,intArrayOf(WHITE,0xfff9f4e9.toInt(),0xffffd791.toInt()),null,Shader.TileMode.CLAMP)
                     c.drawCircle(0f,0f,18f,p);p.shader=null
                 }
             }
@@ -207,7 +220,7 @@ class Finder(ctx:Context):View(ctx){
             }
             p.style=Paint.Style.FILL;p.color=Color.argb((142-60*glow).toInt(),3,4,10)
             c.drawPath(mask,p)
-            p.style=Paint.Style.STROKE;p.color=Color.WHITE
+            p.style=Paint.Style.STROKE;p.color=MINT
             if(expanded||t<1f){
                 for(i in 1..8){
                     p.alpha=(glow*28).toInt();p.strokeWidth=i*dp*2
@@ -294,5 +307,32 @@ class Lesson(ctx:Context,private val step:Int):View(ctx){
         brackets(c,p,0f,0f,12f);c.drawCircle(x*zoom,y*zoom,5f,p)
         c.restore()
         postInvalidateDelayed(33)
+    }
+}
+
+// Preview only. No camera or export pixels are changed.
+class ExposureMap(ctx:Context):View(ctx){
+    private val sample=Bitmap.createBitmap(W,H,Bitmap.Config.ARGB_8888)
+    private val pixels=IntArray(W*H)
+    private val paint=Paint()
+    private val dst=Rect()
+    fun update(feed:android.view.TextureView){
+        feed.getBitmap(sample)
+        sample.getPixels(pixels,0,W,0,0,W,H)
+        for(i in pixels.indices){
+            val y=luma(pixels[i])
+            val stripe=((i%W+i/W)%5)<2
+            pixels[i]=when{
+                !stripe->0
+                y>=248->0xcaff344a.toInt()
+                y<=7->0xca468bff.toInt()
+                else->0
+            }
+        }
+        sample.setPixels(pixels,0,W,0,0,W,H);invalidate()
+    }
+    override fun onDraw(c:Canvas){
+        dst.set(0,0,width,height)
+        c.drawBitmap(sample,null,dst,paint)
     }
 }

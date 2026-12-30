@@ -37,6 +37,8 @@ class Taste(data:String){
         val sums=DoubleArray(10);var weight=0.0
         history.asReversed().forEachIndexed{i,r->
             val d=scene.indices.sumOf{(scene[it]-r.scene[it]).toDouble().pow(2)}
+            // Keep portrait corrections out of landscapes and vice versa.
+            if(scene.last()!=r.scene.last())return@forEachIndexed
             val w=exp(-d/5500-i*.05)
             weight+=w
             for(k in sums.indices)sums[k]+=w*r.delta[k]

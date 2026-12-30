@@ -28,6 +28,26 @@ public class Layout7 {
         return list;
     }
     void settle(){Shadows.shadowOf(Looper.getMainLooper()).idleFor(1,TimeUnit.SECONDS);}
+    @Test public void session() throws Exception {
+        var auth=Main.class.getDeclaredMethod("onActivityResult",int.class,int.class,Intent.class);auth.setAccessible(true);
+        var c=Robolectric.buildActivity(Main.class);
+        c.get().setTheme(android.R.style.Theme_Material_NoActionBar);
+        c.setup();
+        var m=c.get();
+        var prefs=m.getPrefs();
+        prefs.edit().putBoolean("deviceLogin",true).putBoolean("welcome10",true).apply();
+        c.recreate();settle();
+        if(!c.get().getPage().equals("welcome"))throw new AssertionError("legacy lock bypass");
+        auth.invoke(c.get(),72,android.app.Activity.RESULT_CANCELED,null);
+        if(!c.get().getPage().equals("welcome"))throw new AssertionError("cancel bypass");
+        auth.invoke(c.get(),72,android.app.Activity.RESULT_OK,null);
+        c.recreate();settle();
+        if(!c.get().getPage().equals("live"))throw new AssertionError("session lost");
+        prefs.edit().putBoolean("launchLock",true).apply();
+        c.recreate();settle();
+        if(!c.get().getPage().equals("welcome"))throw new AssertionError("lock ignored");
+        prefs.edit().clear().commit();c.pause().stop().destroy();
+    }
     @Test public void review() throws Exception {
         var c=Robolectric.buildActivity(Main.class);c.get().setTheme(android.R.style.Theme_Material_NoActionBar);c.setup();
         Main m=c.get();
@@ -50,6 +70,10 @@ public class Layout7 {
         var photoKey=tree(root).stream().filter(v->v instanceof TextView&&"Photo".equals(((TextView)v).getText().toString())).findFirst().get();
         var feed=tree(root).stream().filter(v->v instanceof TextureView).findFirst().get();
         shot(root,"Camera23");
+        m.getTip().performClick();settle();
+        tap(root,"Zebra");settle();tap(root,"Zebra");settle();
+        tap(root,"Vision");settle();shot(dialog(),"Vision24");
+        tap(dialog(),"Done");settle();
         int originalHeight=feed.getHeight();
         for(int route=0;route<5;route++){
             m.getTip().performClick();settle();
@@ -221,8 +245,9 @@ public class Layout7 {
         if(!masked.equals(WorkspaceKt.readEdit(WorkspaceKt.serializeEdit(masked))))throw new AssertionError("mask restore");
         tap(root,"Undo");settle();
         if(!m.getGrade().getMasks().isEmpty())throw new AssertionError("mask undo");
-        tap(root,"Help");settle();
+        tap(root,"Critique");settle();
         var help=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        shot(dialog(),"Critique24");
         if(!help.isShowing())throw new AssertionError("Help");
         tap(help.getWindow().getDecorView(),"Apply Auto");settle();
         if(help.isShowing())throw new AssertionError("Apply Auto");

@@ -2,7 +2,7 @@
 
 FRAME by astrad3vs · 29 December 2026
 
-Camera frames and selected images are analysed on this device for framing, grading and optional feedback. FRAME has no internet permission, analytics, ads or cloud account. Android verifies device sign-in. FRAME receives the result, never your PIN or biometric data.
+Camera frames and selected images are analysed on this device for framing, grading and optional feedback. FRAME has no internet permission, analytics, ads or cloud account. Android verifies device sign-in. Your choice persists locally until sign-out. An optional launch lock asks for verification again. A Vision reference stays in working memory until cleared, sign-out or activity destruction. FRAME receives the result, never your PIN or biometric data.
 
 One private draft containing the source image and latest edit is saved automatically. A new photo replaces it. Delete it or disable autosave in Settings. Copied edits contain only adjustment values.
 

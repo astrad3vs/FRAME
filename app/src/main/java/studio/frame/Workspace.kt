@@ -123,18 +123,24 @@ fun Main.sheet(title:String,content:LinearLayout.(Dialog)->Unit){
     val dlg=Dialog(this)
     dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val panel=row(true)
-    panel.setPadding(dp(18),dp(10),dp(18),dp(22))
+    panel.setPadding(dp(20),dp(6),dp(20),dp(24))
     panel.background=studioPanel(28)
     panel.slot(handle(),18)
     panel.slot(row().apply{
-        slot(label(title,21,WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END},58)
-        addView(button("Done"){dlg.dismiss()}.apply{setTextColor(MINT)},dp(68),dp(48))
+        slot(label(title,23,WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END},58)
+        addView(button("Done"){dlg.dismiss()}.apply{background=activeTab();setTextColor(INK);textSize=14f},dp(68),dp(48))
     },58)
     panel.content(dlg)
     dlg.setContentView(ScrollView(this).apply{addView(panel)})
-    dlg.window?.apply{setGravity(Gravity.BOTTOM);setBackgroundDrawableResource(android.R.color.transparent);setLayout(-1,-2)}
+    dlg.window?.apply{setDimAmount(.55f);setGravity(Gravity.BOTTOM);setBackgroundDrawableResource(android.R.color.transparent);setLayout(-1,-2)}
     dlg.show()
     if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+        for(i in 2 until panel.childCount){
+            panel.getChildAt(i).apply{
+                translationY=dp(12).toFloat();alpha=.35f
+                animate().translationY(0f).alpha(1f).setDuration(220).setStartDelay(minOf(i,6)*22L).start()
+            }
+        }
         panel.translationY=dp(38).toFloat();panel.alpha=.45f
         panel.animate().alpha(1f).translationY(0f).setDuration(290).setInterpolator(android.view.animation.PathInterpolator(.16f,.84f,.24f,1f)).start()
     }
@@ -178,6 +184,7 @@ fun Main.geometry(base:Bitmap,brush:Boolean){
         if(old!==small&&old!==shown)old.recycle()
     }
     root.slot(row().apply{
+        background=surface(INK,26)
         slot(button("Cancel"){review()},48)
         slot(label(if(brush)"Remove" else "Crop",18),48)
         slot(button("Apply",true){

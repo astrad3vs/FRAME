@@ -62,6 +62,11 @@ class Main:Activity(),SensorEventListener {
     var channel=0
     val channelStart get()=if(channel==0)10 else 52+3*(channel-1)
     var autoSummary=""
+    private var requireLaunchLock=false
+    private var retake:String?=null
+    private var reference:Bitmap?=null
+    private var refMix=32
+    private var matched:Grade?=null
     private var helpNotes=emptyList<String>()
     var latest:Bitmap?=null
     var latestGrade:Grade?=null
@@ -119,6 +124,27 @@ class Main:Activity(),SensorEventListener {
         if(request==72){if(result==RESULT_OK&&page=="welcome")enterStudio(true);return}
         if(request==51){
             if(result==RESULT_OK&&page=="review")data?.data?.takeIf{it.scheme=="content"}?.let{writePhoto(exportingEdit,it,false)}
+            return
+        }
+        if(request==84&&result==RESULT_OK){
+            val uri=data?.data?.takeIf{it.scheme=="content"}?:return
+            busy=true;root("decoding").slot(label("Preparing reference…"),0,1f)
+            worker.execute{
+                val ref=runCatching{
+                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver,uri)){decoder,info,_->
+                        decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
+                        val size=info.size
+                        decoder.setTargetSampleSize(max(1,(max(size.width,size.height)+799)/800))
+                    }
+                }.getOrNull()
+                runOnUiThread{
+                    if(!isDestroyed){
+                        busy=false
+                        if(ref==null)toast("Couldn’t read the reference") else {reference=ref;refMix=32}
+                        live()
+                    }
+                }
+            }
             return
         }
         if(request!=23||result!=RESULT_OK)return
@@ -179,11 +205,11 @@ class Main:Activity(),SensorEventListener {
                     MINT->intArrayOf(0xfffff4cc.toInt(),MINT,0xffffb259.toInt())
                     CHOSEN->intArrayOf(0xee6b513a.toInt(),0xdd362732.toInt(),0xdd57412e.toInt())
                     0x2cffffff->intArrayOf(0x644e5270,0x363c445b,0x62564450)
-                    RAISED->intArrayOf(0xed4a4961.toInt(),0xdf242737.toInt(),0xda39465b.toInt())
-                    INK->intArrayOf(0xec252636.toInt(),0xef0b0c12.toInt(),0xe323242d.toInt())
-                    else->intArrayOf(0xe53b3d51.toInt(),0xda171a27.toInt(),0xd7171925.toInt(),0xe3353040.toInt())
+                    RAISED->intArrayOf(0xed434449.toInt(),0xef232327.toInt(),0xea343332.toInt())
+                    INK->intArrayOf(0xfa212124.toInt(),0xfa101012.toInt(),0xfa19191b.toInt())
+                    else->intArrayOf(0xfa323337.toInt(),0xfa222326.toInt(),0xfa19191b.toInt(),0xfa201f20.toInt())
                 }
-                setStroke(maxOf(1,dp(1)),if(color==MINT)0x72ffffff else 0x47ffffff)
+                setStroke(maxOf(1,dp(1)),if(color==MINT)0x72ffffff else 0x26ffffff)
             }
             else->setColor(color)
         }
@@ -196,6 +222,7 @@ class Main:Activity(),SensorEventListener {
         setOnClickListener{if(!busy)action()}
     }
     fun root(name:String):LinearLayout {
+        val changed=page!=name
         release();page=name
         val r=row(true)
         val inset=dp(if(name=="live"||name=="review")0 else 12);r.setPadding(inset,0,inset,dp(6))
@@ -206,9 +233,9 @@ class Main:Activity(),SensorEventListener {
             v.setPadding(b.left,b.top,b.right,b.bottom);i
         }
         frame.addView(r);setContentView(frame)
-        if(name!="live"&&name!="review"&&android.animation.ValueAnimator.areAnimatorsEnabled()){
-            r.alpha=.6f
-            r.animate().alpha(1f).setDuration(210).start()
+        if(changed&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+            r.alpha=.72f;r.translationY=dp(9).toFloat()
+            r.animate().translationY(0f).alpha(1f).setDuration(240).start()
         }
         return r
     }
@@ -223,7 +250,7 @@ class Main:Activity(),SensorEventListener {
         cameraStock=prefs.getInt("cameraStock",0).coerceIn(stocks.indices)
         cameraMix=prefs.getInt("cameraMix",85).coerceIn(0,100)
         auto=prefs.getBoolean("auto",true)
-        if(!prefs.getBoolean("welcome10",false)||prefs.getBoolean("deviceLogin",false))welcome() else page="live"
+        if(!prefs.getBoolean("welcome10",false)||(prefs.getBoolean("deviceLogin",false)&&prefs.getBoolean("launchLock",true)))welcome() else page="live"
     }
     private fun policy(privacy:Boolean){
         sheet(if(privacy)"Privacy policy" else "Terms of use"){
@@ -242,14 +269,14 @@ Privacy questions can go to github.com/astrad3vs/FRAME/issues. This is public. D
 
 Use FRAME only with images you may lawfully use. Respect the privacy and permissions of people you photograph. Your images remain yours. FRAME does not claim rights to them.
 
-This preview can make mistakes. Check edits and keep originals before relying on exports. Local sign-in checks the current device user at launch. It does not encrypt your gallery or create an online account.
+This preview can make mistakes. Check edits and keep originals before relying on exports. Local sign-in stays active until sign-out. Launch lock optionally checks the screen lock on each new launch. It does not encrypt your gallery or create an online account.
 
 You may stop using FRAME at any time. These terms do not limit your statutory rights. Third-party components retain their own licences. Contact github.com/astrad3vs/FRAME/issues for support."""
             addView(label(text,15,cream,true).apply{setLineSpacing(dp(4).toFloat(),1f)},-1,-2)
         }
     }
     private fun enterStudio(device:Boolean){
-        prefs.edit().putBoolean("welcome10",true).putBoolean("deviceLogin",device).apply()
+        prefs.edit().putBoolean("welcome10",true).putBoolean("deviceLogin",device).putBoolean("launchLock",device&&requireLaunchLock).apply()
         page="live"
         if(active)openStudio()
     }
@@ -260,6 +287,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     @Suppress("DEPRECATION")
     private fun welcome(){
         val locked=prefs.getBoolean("deviceLogin",false)
+        requireLaunchLock=locked&&prefs.getBoolean("launchLock",false)
         val root=root("welcome")
         root.setPadding(0,0,0,0)
         val content=row(true)
@@ -279,14 +307,21 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val card=row(true).apply{setPadding(dp(24),0,dp(24),dp(16))}
         content.addView(card,-1,-2)
         card.slot(label(if(locked)"Welcome back" else "Find your light.",35,WHITE,true),62)
-        card.slot(label(if(locked)"Use your screen lock to open FRAME." else "Shoot and edit offline. Sign in to require your screen lock at launch, or continue as a guest.",15,sand,true),76)
+        card.slot(label(if(locked)"Verify once to stay signed in, or keep the launch lock below." else "Shoot and edit offline. Verify once with Android to stay signed in, or use guest mode.",15,sand,true),76)
         val agree=CheckBox(this).apply{
             buttonTintList=android.content.res.ColorStateList.valueOf(MINT);minHeight=dp(48)
             text="I agree to the terms and have read the privacy policy."
             setTextColor(WHITE);textSize=14f
         }
         if(!locked)card.addView(agree,-1,-2)
-        card.slot(View(this),14)
+        card.addView(CheckBox(this).apply{
+            text="Require screen lock each launch"
+            isChecked=requireLaunchLock
+            buttonTintList=android.content.res.ColorStateList.valueOf(MINT)
+            setTextColor(WHITE);minHeight=dp(48)
+            setOnCheckedChangeListener{_,checked->requireLaunchLock=checked}
+        },-1,-2)
+        card.slot(View(this),10)
         fun accepted()=if(locked||agree.isChecked)true else{toast("Review and accept the terms first.");false}
         card.slot(button("Sign in with device",true){
             if(accepted()){
@@ -465,7 +500,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val mark=badge("mark","FRAME tutorial",true){if(lens?.recording!=true)tour()}
         mark.scaleX=.3f;mark.scaleY=.3f;mark.rotation=-55f
         mark.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-        val top=row().apply{setPadding(dp(4),0,dp(4),0)}
+        val top=row().apply{background=surface(INK,26);setPadding(dp(4),0,dp(4),0)}
         top.addView(mark,dp(48),dp(48))
         top.slot(label("FRAME",17,cream,true).apply{setSingleLine();setAutoSizeTextTypeUniformWithConfiguration(10,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);typeface=Typeface.DEFAULT_BOLD;letterSpacing=.085f},48)
         val smart=label("Auto zoom",13).apply{
@@ -486,7 +521,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             setSingleLine();isClickable=false
         }
         val liveGraph=Histogram(this).apply{visibility=View.GONE;contentDescription="Master RGB histogram"}
+        val warnings=ExposureMap(this).apply{visibility=View.GONE}
         fun readout(){
+            if(active&&v.isAvailable&&warnings.visibility==View.VISIBLE)runCatching{warnings.update(v)}
             val l=lens
             telemetry.visibility=if(specialMode.isEmpty()||l==null||!l.ready)View.GONE else View.VISIBLE
             liveGraph.visibility=if(specialMode=="Master"&&l?.ready==true)View.VISIBLE else View.GONE
@@ -559,6 +596,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         tip=label("Opening camera…",15,cream)
         tip.textSize=13f;tip.setTextColor(sand)
 
+        val ghost=ImageView(this).apply{
+            scaleType=ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(reference);alpha=refMix/100f
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         val proPanel=row(true).apply{visibility=View.GONE}
         val hintBar=row()
         fun closePro(){
@@ -571,11 +613,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             gridIcon.lit=finder.layoutId!=0;gridIcon.invalidate()
             quick.removeAllViews();tray.lit=controls.visibility==View.VISIBLE||timerSeconds>0;tray.invalidate()
             fun key(t:String,on:Boolean,f:()->Unit){
-                val kind=when(t){"Grid"->"grid";"Level"->"level";"Pro"->"settings";else->"timer"}
+                val kind=when(t){"Grid"->"grid";"Level"->"level";"Pro"->"settings";"Vision"->"vision";"Zebra"->"zebra";else->"timer"}
                 quick.addView(row(true).apply{
                     contentDescription=t;isSelected=on
                     addView(Badge(this@Main,kind).apply{lit=on},dp(26),dp(26))
-                    addView(label(t,12,if(on)MINT else cream),-2,dp(19))
+                    addView(label(t,12,if(on)MINT else cream).apply{letterSpacing=.02f},-2,dp(19))
                     setOnClickListener{if(!busy)f()}
                     pressMotion(this)
                 },LinearLayout.LayoutParams(dp(50),dp(50),1f))
@@ -608,6 +650,28 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 if(finder.expanded)collapseCrop()
                 hintBar.visibility=View.GONE;proPanel.visibility=View.VISIBLE
                 pro(l,proPanel){closePro();quickRow()}
+            }
+            if(!videoMode&&!scouting)key("Vision",reference!=null){
+                toggleQuick(false)
+                sheet("Vision"){dlg->
+                    slot(label("Align a reference over your camera. Only your shot is saved. Tap Auto twice in the editor to match its tones.",15,sand,true),86)
+                    if(reference!=null){
+                        slot(dial("Overlay",refMix,0,75,{"$it%"}){refMix=it;ghost.alpha=it/100f},74)
+                        slot(button("Clear reference"){reference=null;ghost.setImageDrawable(null);dlg.dismiss();quickRow()},48)
+                    }
+                    slot(button(if(reference==null)"Choose reference" else "Change reference",true){
+                        dlg.dismiss()
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+                            type="image/*";addCategory(Intent.CATEGORY_OPENABLE)
+                        },84)
+                    },52)
+                }
+            }
+            if(!videoMode&&!scouting)key("Zebra",warnings.visibility==View.VISIBLE){
+                val on=warnings.visibility!=View.VISIBLE
+                warnings.visibility=if(on)View.VISIBLE else View.GONE
+                if(on)toast("Red · bright clipping     Blue · deep shadows")
+                readout();quickRow()
             }
             quick.addView(button("Done"){toggleQuick(false)}.apply{
                 textSize=13f;setTextColor(MINT);contentDescription="Close quick controls"
@@ -687,6 +751,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
 
         fun refresh(){
+            ghost.visibility=if(scouting)View.GONE else View.VISIBLE
+            if(scouting)warnings.visibility=View.GONE
             previewLook();readout()
             more.text=specialMode.ifEmpty{"More"}
             val activeMode=when{scouting->scout;guide->guided;specialMode.isNotEmpty()->more;else->photo}
@@ -739,7 +805,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             if(proPanel.visibility==View.VISIBLE)closePro()
             hintUntil=0
             closeQuick?.invoke()
-            scouting=scan;guide=on
+            scouting=scan;guide=on;quickRow()
             lens?.mode=name.ifEmpty{if(scan)"Scout" else if(on)"Director" else "Photo"}
             appear(if(name.isNotEmpty())more else if(scan)scout else if(on)guided else photo)
             prefs.edit().putBoolean("guide",guide).apply()
@@ -838,9 +904,10 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             it.textSize=12f;it.isAllCaps=true;it.letterSpacing=.06f
             it.setShadowLayer(3f,0f,1f,Color.BLACK)
         }
-        tip.background=pill(0xc20b0c0e.toInt())
+        tip.background=pill(0xd90b0c0e.toInt()).apply{setStroke(dp(1),0x38ffffff)}
         tip.setPadding(dp(12),0,dp(12),0);tip.maxLines=2
         r.slot(proPanel,146)
+        dock.background=surface(INK,28)
         r.slot(dock,52)
         hintBar.apply{
             addView(gridIcon,dp(58),dp(48))
@@ -950,9 +1017,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             val w=min(holder.width,(holder.height*aspect).toInt())
             val viewport=FrameLayout(this).apply{
                 outlineProvider=object:ViewOutlineProvider(){
-                    override fun getOutline(view:View,o:Outline){o.setRoundRect(0,0,view.width,view.height,dp(14).toFloat())}
+                    override fun getOutline(view:View,o:Outline){o.setRoundRect(0,0,view.width,view.height,dp(23).toFloat())}
                 }
-                clipToOutline=true;addView(v);addView(local)
+                clipToOutline=true;addView(v);if(!videoMode){addView(ghost);addView(warnings)};addView(local)
             }
             holder.addView(viewport,0,FrameLayout.LayoutParams(w,(w/aspect).roundToInt(),Gravity.CENTER))
             holder.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->
@@ -976,6 +1043,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     syncZoom()
                     quickRow()
                     if(specialMode.isNotEmpty())activate(specialMode) else{lens?.scene(if(scouting)"Scout" else if(guide)"Director" else "Photo");reset();firstHint()}
+                    retake?.let{tip.text=it;hintUntil=SystemClock.elapsedRealtime()+5500;retake=null}
                     watch(v)
                     if(!prefs.getBoolean("tour2",false))tour()
                 }else{
@@ -1186,7 +1254,9 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                         val small=Bitmap.createScaledBitmap(input,W,H,true)
                         val p=IntArray(W*H);small.getPixels(p,0,W,0,0,W,H)
                         small.recycle()
-                        val candidate=runCatching{Scout.choose(p){c->score{it.rate(input,Spot(c.left+42,c.top+56),1f/.7f)}}}.getOrNull()
+                        val subject=detect(input).filter{it.score>=.62f&&!glare(p,it.x,it.y)}
+                            .maxByOrNull{it.score+min(.22f,it.area)+if(it.name=="person").12f else 0f}
+                        val candidate=runCatching{Scout.choose(p,subject){c->score{it.rate(input,Spot(c.left+42,c.top+56),1f/.7f)}}}.getOrNull()
                         input.recycle()
                         v.postDelayed({
                             if(lens===l&&active){
@@ -1346,7 +1416,15 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 sample224.getPixels(rgb,0,224,0,0,224,224)
                 if(sample224!==image)sample224.recycle()
                 val report=inspectPhoto(p,144,obj)
-                val baseGrade=stats.grade.copy(lighting=report.map)
+                val fault=assess(p,144)
+                val baseGrade=stats.grade.copy(lighting=report.map).protect(fault)
+                matched=reference?.let{ref->
+                    val small=Bitmap.createScaledBitmap(ref,144,192,true)
+                    val pixels=IntArray(p.size)
+                    small.getPixels(pixels,0,144,0,0,144,192)
+                    if(small!==ref)small.recycle()
+                    proofPrint(rgb,224,matchReference(baseGrade,scene,describe(pixels,false)),baseGrade)
+                }
                 val candidates=alternatives(baseGrade)+Grade()
                 val initialCost=defectCost(rgb)
                 val scores=candidates.mapNotNull{g->
@@ -1354,13 +1432,13 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     score{it.rate(pixels)}?.let{it+(initialCost-defectCost(pixels))*1.8f}
                 }
                 val ranked=scores.size==candidates.size
-                naturalAuto=if(ranked)chooseGrade(candidates,scores) else baseGrade
+                naturalAuto=(if(ranked)chooseGrade(candidates,scores) else baseGrade).let{if(fault==Fault.GRAIN)it.protect(fault) else it}
                 val strength=woodlandAmount(p,144,objects.any{it.face||it.name=="person"||it.area>.12f})
                 val rankedBase=if(naturalAuto==Grade())baseGrade else naturalAuto
                 val print=printGrade(p,rankedBase,objects.any{it.face||it.name=="person"})
-                filmAuto=proofPrint(rgb,224,print,baseGrade)
+                filmAuto=proofPrint(rgb,224,if(fault==Fault.GRAIN)print.protect(fault) else print,baseGrade)
                 neutralAuto=if(strength>0)Grade(woodland=strength) else filmAuto
-                Triple(image,if(strength>0)"Woodland · Cool shade and warm light" else "Film print  ·  Tap Auto again to tune",report.notes)
+                Triple(image,if(strength>0)"Woodland · Cool shade and warm light" else "Film print  ·  Tap Auto again to tune",critique(fault,report.notes,obj))
             }.getOrNull()
             runOnUiThread{
                 if(!isDestroyed){
@@ -1612,6 +1690,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     private fun settings(){
         val r=root("settings")
         r.slot(row().apply{
+            background=surface(INK,26)
             addView(badge("back","Back"){live()},dp(48),dp(48));slot(label("Settings",23,WHITE,true),48);addView(Badge(this@Main,"mark"),dp(48),dp(48))
         },60)
         val body=row(true)
@@ -1621,7 +1700,16 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             body.slot(View(this),8)
         }
         body.slot(section(if(prefs.getBoolean("deviceLogin",false))"Device sign-in" else "Guest   /   On device"),44)
-        item("Choose sign-in again"){prefs.edit().remove("welcome10").remove("deviceLogin").apply();welcome()}
+        if(prefs.getBoolean("deviceLogin",false)){
+            val lock=prefs.getBoolean("launchLock",false)
+            item("Launch lock   ·   "+if(lock)"On" else "Off"){
+                prefs.edit().putBoolean("launchLock",!lock).apply();settings()
+            }
+        }
+        item(if(prefs.getBoolean("deviceLogin",false))"Sign out" else "Choose sign-in again"){
+            reference=null;retake=null
+            prefs.edit().remove("welcome10").remove("deviceLogin").remove("launchLock").apply();welcome()
+        }
         body.slot(section("Workspace"),44)
         item("Resume latest draft"){resumeDraft()}
         item("Autosave   ·   "+if(prefs.getBoolean("drafts",true))"On" else "Off"){
@@ -1717,15 +1805,15 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             if(!imported)slot(button("Save full original"){dlg.dismiss();save(false)},50)
         }
     }
-    private fun leave(){
+    private fun leave(exit:()->Unit={live()}){
         if(busy)return
         if((!imported&&!originalSaved&&savedGrade==null)||(grade!=Grade()&&grade!=savedGrade)){
             val saving=prefs.getBoolean("drafts",true)
             sheet(if(saving)"Leave edit and keep draft?" else "Discard changes?"){dlg->
                 slot(button("Keep editing",true){dlg.dismiss()},52)
-                slot(button(if(saving)"Leave" else "Discard"){dlg.dismiss();live()},50)
+                slot(button(if(saving)"Leave" else "Discard"){dlg.dismiss();exit()},50)
             }
-        }else live()
+        }else exit()
     }
     private var originalSaved=false
     private var savedGrade:Grade?=null
@@ -1736,7 +1824,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val r=root("review")
         val image=PhotoView(this,base).apply{show(latest?:base);contentDescription="Photo preview"}
         val hist=Histogram(this).apply{visibility=if(prefs.getBoolean("hist",true))View.VISIBLE else View.GONE}
-        val top=row()
+        val top=row().apply{background=surface(INK,26)}
         top.slot(badge("back","Back to camera"){leave()},48)
         val back=badge("undo","Undo"){move(undo,redo)}
         val forward=badge("redo","Redo"){move(redo,undo)}
@@ -1794,7 +1882,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 mode=listOf(0,2,3)[i];review()
             }.apply{
                 textSize=14f
-                setTextColor(if(selectedTab)INK else cream)
+                setTextColor(if(selectedTab)INK else sand)
                 if(selectedTab){background=activeTab();typeface=Typeface.DEFAULT_BOLD}
             },48)
         }
@@ -1803,13 +1891,45 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             if(grade.masks.isNotEmpty()){text="Masks ${grade.masks.size}";setTextColor(MINT)}
         },48)
         navigation.slot(button("Presets"){presets()}.apply{textSize=13f},48)
-        val helpButton=button("Help"){
+        val helpButton=button("Critique"){
             if(!busy){
-                val notes=helpNotes.joinToString("\n\n").ifEmpty{
-                    "No obvious exposure, contrast or white balance issues found. Check focus up close before saving."
-                }
-                sheet("Original photo"){dlg->
-                    addView(label(notes,16,cream,true).apply{setPadding(0,dp(8),0,dp(24))},-1,-2)
+                sheet("Photo critique"){dlg->
+                    slot(section("Original   /   On device"),34)
+                    preview?.let{original->
+                        val map=Bitmap.createScaledBitmap(original,240,(240f*original.height/original.width).roundToInt().coerceIn(1,360),true)
+                        val px=IntArray(map.width*map.height)
+                        map.getPixels(px,0,map.width,0,0,map.width,map.height)
+                        var bright=0;var dark=0
+                        for(i in px.indices){
+                            val y=luma(px[i])
+                            if(y>=248)bright++ else if(y<=7)dark++
+                            if((i%map.width+i/map.width)%6<3){
+                                if(y>=248)px[i]=0xffff344a.toInt() else if(y<=7)px[i]=0xff468bff.toInt()
+                            }
+                        }
+                        if(bright+dark>px.size/200){
+                            val diagram=Bitmap.createBitmap(px,map.width,map.height,Bitmap.Config.ARGB_8888)
+                            slot(ImageView(this@Main).apply{setImageBitmap(diagram);scaleType=ImageView.ScaleType.FIT_CENTER},156)
+                            slot(label("Red   ·   Near white ${100*bright/px.size}%      Blue   ·   Near black ${100*dark/px.size}%",13,sand),42)
+                        }
+                    }
+                    if(helpNotes.isEmpty())slot(label("No clear issues detected. Check fine details at full size.",15,cream,true),72)
+                    helpNotes.forEachIndexed{i,note->
+                        val card=row(true).apply{
+                            background=surface(SURFACE,18)
+                            setPadding(dp(16),dp(12),dp(16),dp(14))
+                            slot(label("0${i+1}    "+note.substringBefore(" · "),16,MINT,true),30)
+                            addView(label(note.substringAfter(" · "),15,cream,true).apply{setLineSpacing(dp(3).toFloat(),1f)},-1,-2)
+                        }
+                        addView(card,-1,-2);slot(View(this@Main),8)
+                    }
+                    if(helpNotes.isNotEmpty())slot(button("Retake with Director"){
+                        dlg.dismiss()
+                        leave{
+                            retake=retakeCue(helpNotes.first().substringBefore(" · "))
+                            scouting=false;guide=true;specialMode="";live()
+                        }
+                    },52)
                     slot(button("Apply Auto",true){
                         dlg.dismiss()
                         val old=grade
@@ -1819,12 +1939,14 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 }
             }
         }
-        navigation.addView(badge("help","Help"){helpButton.performClick()},dp(48),dp(48))
+        navigation.addView(helpButton.apply{
+            contentDescription="Photo critique";textSize=14f;setTextColor(MINT)
+        },1,LinearLayout.LayoutParams(dp(72),dp(48)))
         navigation.background=studioPanel(20)
         navigation.setPadding(dp(4),0,dp(4),0)
         r.slot(HorizontalScrollView(this).apply{
             isFillViewport=true;isHorizontalScrollBarEnabled=false
-            for(i in 0..4)navigation.getChildAt(i).layoutParams=LinearLayout.LayoutParams(dp(listOf(56,58,70,64,60)[i]),dp(48),1f)
+            for(i in 0..5)navigation.getChildAt(i).layoutParams=LinearLayout.LayoutParams(dp(listOf(56,68,58,70,60,58)[i]),dp(48),1f)
             addView(navigation)
         },52)
         if(mode!=0){
@@ -1867,6 +1989,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     choice("Film print",filmAuto)
                     if(autoValues.woodland>0||learning)choice(if(learning)"My Auto" else "Woodland",autoValues)
                 },52)
+                matched?.let{recipe->slot(button("Match reference"){source=recipe;name.text="Vision";show()},48)}
                 slot(dial("Strength",100,0,100,{"$it%"}){amount=it;show()},78)
                 slot(button("Cancel"){grade=old;dialog.dismiss()},48)
                 dialog.setOnDismissListener{

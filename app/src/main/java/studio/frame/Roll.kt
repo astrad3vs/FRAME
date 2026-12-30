@@ -14,6 +14,7 @@ fun Main.roll(){
     val media=MediaStore.Images.Media.EXTERNAL_CONTENT_URI
     val title=label("Library",18)
     root.slot(row().apply{
+        background=surface(INK,26)
         slot(button("Camera"){live()},48);slot(title,48)
         slot(button("Import",true){picker()},48)
     },58)

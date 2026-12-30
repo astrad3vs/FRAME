@@ -1,6 +1,28 @@
-# FRAME v0.21 · Android preview
+# FRAME v0.22 · Android preview
 
-**[Download FRAME 0.21 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.21/FRAME-0.21.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.22 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.22/FRAME-0.22.apk)** · Signed APK · Android 10+
+
+## Build 24 · Vision and photo critique
+
+- **Returning users** can verify once and stay signed in locally. Existing device sign-ins need one last successful Android check to migrate. Select **Require screen lock each launch** to keep the old behaviour. Settings also has Launch lock and Sign out. Guests remain guests. No online account is involved.
+- **Vision** appears in quick controls for stills outside Scout. Select a photo and use the adjustable overlay as a framing guide. It is centre-cropped to fit and never baked into a shot. The reference is kept in memory until cleared, sign-out or activity destruction. Tap Auto twice and choose **Match reference** for approximate brightness, contrast, warmth and vibrance matching with a strength control. It cannot infer an exact lens or scene geometry.
+- **Zebra** shows approximate near-white and near-black areas of the camera preview. Red and blue stripes stay out of saved photos.
+- **Critique** is optional. It examines the original, shows a clipping map when useful and combines exposure measurements, object position and a learned technical quality check. Choose Apply Auto for an editable grade or Retake with Director for the first suggested action. Follow the draft or discard confirmation if prompted.
+- Scout considers whether a proposed crop would cut into a confidently detected subject. It can recommend the full shot instead. Personal Auto now separates portrait examples from other scenes.
+- Updated the in-app mark, camera controls, editor, masks, crop, gallery, settings and animated sheets. Reduced-motion settings are respected by the new transitions.
+
+### Technical quality model
+
+Run `python training/quality.py /path/to/imagenette2-160` with Pillow, NumPy and scikit-learn to fit the four-way logistic classifier and regenerate QualityWeights.kt. The script uses [Imagenette](https://github.com/fastai/imagenette) with a fixed seed, 2,500 training originals and 600 separate validation originals. Each yields an unaltered thumbnail and three synthetic variants with blur, noise or reduced contrast. The raw classifier correctly labelled 2,310 of 2,400 validation thumbnails. Rows below are true transformations and columns are predictions.
+
+| Transformation | Original | Blur | Noise | Haze |
+|---|---:|---:|---:|---:|
+| Original | 546 | 7 | 3 | 44 |
+| Blur | 3 | 592 | 0 | 5 |
+| Noise | 0 | 0 | 600 | 0 |
+| Haze | 24 | 4 | 0 | 572 |
+
+This measures synthetic degradation recognition, not artistic judgement or real phone accuracy. Android applies a confidence threshold and suppresses extreme or flat inputs. Resizing, subject motion, fog, bokeh and deliberate grain may change results. Auto adjusts candidate contrast or detail conservatively. It cannot restore missing focus or clipped information. No user photos were used for this training.
 
 ## Build 23 · Camera controls and film
 
@@ -191,7 +213,7 @@ The app has no network permission. It uses Camera2, conventional sRGB processing
 
 - checks/Layout7.java is a Robolectric 4.14.1 / JUnit 4 regression test. Use the application classes, LiteRT, Android SDK stubs and Robolectric native graphics with a test.jpg fixture in the working directory. It selects every guide, verifies Flip and Film selection and compares the actual histogram pixels at three divider positions on Android API 33. It also checks hiding and restoring the histogram.
 
-- Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The 119 JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries. A second test replays 24 synthetic pans with random noise and brightness variation across 792 frames.
+- Run `bash checks/run.sh` with a JDK and the Kotlin compiler. The JVM checks include simulated wardrobe reflections, 126 frames of jitter, subject loss and reselection, aesthetic ranking, local learning, every adjustment and strip boundaries. A second test replays 24 synthetic pans with random noise and brightness variation across 792 frames.
 - Run `python checks/models.py path/to/FRAME.apk path/to/person.jpg` with ai-edge-litert, Pillow and NumPy. Use a clear photo containing a person. This loads both models directly from the APK and checks model outputs, repeated inference and variants of the image.
 - `checks/EditorSmoke.kt` is an Android instrumentation probe for a disposable emulator. Compile it separately with the app classes and SDK on the classpath. Use the package studio.frame.smoke and a test asset person.jpg. Sign both packages with the same test key. Run `adb shell am instrument -w studio.frame.smoke/studio.frame.smoke.EditorSmoke` after installing both and granting camera permission. The probe exercises the editor, writes screenshots under app-specific external files, and requests a copy in Pictures/FRAME. Verify that copy separately.
 - For a physical-device check, compare the same wardrobe with the reflected window visible and covered. Try a white object, a pan, tapping a textured handle and the front camera. Compare original and edited photos at full size. Simulator tests cannot establish real-world accuracy or camera performance.
