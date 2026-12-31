@@ -75,7 +75,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
     private var canFocus=false
     private var canMeter=false
     private var freeform=false
-    private var detail=false
+    private var naturalEdge:Int?=null
     private var denoise=false
     private var crop:Rect?=null
     private var spot:Rect?=null
@@ -95,7 +95,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
     private var digitalLimit=1f
     var maximum=1f
     var mega=0f
-    var quality=view.context.getSharedPreferences("shoot",0).getInt("sensorQuality",96).coerceIn(90,100)
+    var quality=view.context.getSharedPreferences("shoot",0).getInt("sensorQuality",100).coerceIn(90,100)
     var balance=CaptureRequest.CONTROL_AWB_MODE_AUTO
     var balances=listOf<Pair<String,Int>>()
     var evStep=1f
@@ -237,7 +237,8 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             if(0 in (info[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES]?:intArrayOf()))
                 near=info[CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE]?:0f
             angle=info[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90
-            detail=info[CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES]?.contains(CaptureRequest.EDGE_MODE_HIGH_QUALITY)==true
+            val edges=info[CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES]?:intArrayOf()
+            naturalEdge=listOf(CaptureRequest.EDGE_MODE_OFF,CaptureRequest.EDGE_MODE_FAST).firstOrNull{it in edges}
             denoise=info[CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES]?.contains(CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)==true
             sensor=info[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE]
             canFocus=(info[CameraCharacteristics.CONTROL_MAX_REGIONS_AF]?:0)>0
@@ -368,7 +369,7 @@ class Lens(val view:TextureView,val front:Boolean,val status:(String)->Unit,val 
             p.addTarget(jpeg!!.surface)
             p.set(CaptureRequest.JPEG_ORIENTATION,angle)
             configure(p)
-            if(detail)p.set(CaptureRequest.EDGE_MODE,CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+            if(zoom>=3f)naturalEdge?.let{p.set(CaptureRequest.EDGE_MODE,it)}
             if(denoise)p.set(CaptureRequest.NOISE_REDUCTION_MODE,CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
             p.set(CaptureRequest.JPEG_QUALITY,(if(mode=="Master")100 else quality).toByte())
             s.capture(p.build(),object:CameraCaptureSession.CaptureCallback(){

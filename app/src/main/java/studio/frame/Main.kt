@@ -40,6 +40,9 @@ class Main:Activity(),SensorEventListener {
         map.origin=l.zoom
     }
     private var capturedCrop:Crop?=null
+    private var follower:FollowCrop?=null
+    private var touchingScout=false
+    private var manualFrame=false
     private var captureMirror=false
     var guide=true
     var auto=true
@@ -452,6 +455,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         appear(card)
     }
     fun collapseCrop(){
+        follower=null;touchingScout=false;manualFrame=false
         zoomAnimation?.cancel()
         finder.expanded=false;finder.scanStart=0
         lens?.view?.setTransform(null)
@@ -495,6 +499,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         generation++;pendingDrag=null;original=null;preview=null;latest=null;latestGrade=null
         if(!active){page="live";return}
         if(!cameraGranted){permission();return}
+        follower=null;touchingScout=false;manualFrame=false
         val r=root("live")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val mark=badge("mark","FRAME tutorial",true){if(lens?.recording!=true)tour()}
@@ -839,7 +844,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                         val a=finder.proposal
                         val cx=a?.let{it.left+it.scale*W/2}?:W*.5f
                         val cy=a?.let{it.top+it.scale*H/2}?:H*.5f
-                        director=Director();locked=true
+                        director=Director();locked=true;manualFrame=true
                         finder.proposal=Crop((cx-W*scale/2).roundToInt().coerceIn(0,(W*(1-scale)).toInt()),
                             (cy-H*scale/2).roundToInt().coerceIn(0,(H*(1-scale)).toInt()),0f,scale)
                         finder.invalidate();tip.text="Drag the frame or tap to reframe"
@@ -938,7 +943,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     val dx=(1-it.scale)/2+it.x;val dy=(1-it.scale)/2+it.y
                     RectF(dx,dy,dx+it.scale,dy+it.scale)
                 }
-                capturedCrop=if(scouting)finder.proposal else null
+                // A suggestion is not consent to throw away the surrounding pixels.
+                capturedCrop=if(scouting&&(finder.expanded||manualFrame))finder.proposal else null
                 captureMirror=front
                 if(tutorial){tutorial=false;overlay.removeAllViews();prefs.edit().putBoolean("tour2",true).apply()}
                 zoomAnimation?.cancel()
@@ -1157,8 +1163,8 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     slider.postDelayed({if(!slider.isPressed)box.removeView(slider)},5000)
                 }
                 finder.point=selected;finder.invalidate()
-                if(guide&&l.zoom in .99f..1.01f){
-                    locked=false;finder.locked=false;director=Director();tap=selected
+                if(guide){
+                    locked=false;finder.locked=l.zoom>1.01f;director=Director();tap=selected
                     tip.text="Move your choice to the centre"
                 }else{
                     finder.locked=true
@@ -1170,8 +1176,11 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         })
         var sx=0f;var sy=0f;var multi=false;var manual:Crop?=null
         var travelled=false
+        var resizing=false
+        var wasManual=false
         v.setOnTouchListener{_,event->
             if(counting||busy)return@setOnTouchListener true
+            if(scouting)touchingScout=event.actionMasked!=MotionEvent.ACTION_UP&&event.actionMasked!=MotionEvent.ACTION_CANCEL
             if(peeking&&(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL||event.pointerCount>1)){
                 peeking=false;v.setLayerPaint(monitor(cameraStock,cameraMix,specialMode))
                 tip.text=previousHint
@@ -1179,7 +1188,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             }
             if(event.actionMasked==MotionEvent.ACTION_CANCEL){
                 pinch.onTouchEvent(event)
-                if(manual!=null){finder.proposal=manual;finder.invalidate()}
+                if(manual!=null){manualFrame=wasManual;finder.proposal=manual;finder.invalidate()}
                 if(multi&&scouting)rescan()
                 manual=null;multi=false
                 return@setOnTouchListener true
@@ -1193,7 +1202,12 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 return@setOnTouchListener true
             }
             if(event.actionMasked==0){sx=event.x;sy=event.y;multi=false
-                manual=finder.proposal?.takeIf{scouting&&!tutorial&&sx/v.width in it.left.toFloat()/W..it.left.toFloat()/W+it.scale&&sy/v.height in it.top.toFloat()/H..it.top.toFloat()/H+it.scale}}
+                wasManual=manualFrame
+                resizing=finder.proposal?.let{
+                    scouting&&!tutorial&&abs(sx-v.width*(it.left.toFloat()/W+it.scale))<dp(24)&&
+                        abs(sy-v.height*(it.top.toFloat()/H+it.scale))<dp(24)
+                }==true
+                manual=finder.proposal?.takeIf{resizing||scouting&&!tutorial&&sx/v.width in it.left.toFloat()/W..it.left.toFloat()/W+it.scale&&sy/v.height in it.top.toFloat()/H..it.top.toFloat()/H+it.scale}}
             if(scouting&&!tutorial){
                 if(event.pointerCount>1){multi=true;manual=null}
                 pinch.onTouchEvent(event)
@@ -1210,9 +1224,16 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                     manual=null;expandCrop(v,crop);return@setOnTouchListener true
                 }
                 if(!travelled)return@setOnTouchListener true
-                finder.proposal=crop.copy(
+                manualFrame=true
+                if(event.actionMasked==MotionEvent.ACTION_UP)follower=null
+                if(resizing){
+                    val high=min(1f-crop.left.toFloat()/W,1f-crop.top.toFloat()/H)
+                    val size=(crop.scale+((event.x-sx)/v.width+(event.y-sy)/v.height)/2).coerceIn(min(.25f,high),high)
+                    finder.proposal=crop.copy(scale=size)
+                }else finder.proposal=crop.copy(
                     left=(crop.left+W*(event.x-sx)/v.width).roundToInt().coerceIn(0,(W*(1-crop.scale)).toInt()),
                     top=(crop.top+H*(event.y-sy)/v.height).roundToInt().coerceIn(0,(H*(1-crop.scale)).toInt()))
+                tip.text="Pinned  ·  Tap to preview or shoot this crop"
                 finder.invalidate()
                 return@setOnTouchListener true
             }
@@ -1240,7 +1261,31 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         val poll=object:Runnable{
             override fun run(){
                 if(lens!==l||!active||!l.ready)return
-                if(!guide||locked||tutorial||counting||SystemClock.elapsedRealtime()<hintUntil){v.postDelayed(this,200);return}
+                val follow=follower
+                val shown=finder.proposal
+                if(scouting&&locked&&follow!=null&&shown!=null&&!finder.expanded&&!touchingScout&&!manualFrame&&!tutorial&&!counting&&!busy&&page=="live"){
+                    val shot=runCatching{v.getBitmap(W,H)}.getOrNull()
+                    if(shot==null){v.postDelayed(this,120);return}
+                    val pixels=IntArray(W*H)
+                    shot.getPixels(pixels,0,W,0,0,W,H);shot.recycle()
+                    worker.execute{
+                        val updated=follow.next(pixels)
+                        v.post{
+                            if(active&&lens===l){
+                                if(follower===follow&&finder.proposal===shown&&scouting&&!finder.expanded&&!touchingScout&&!counting&&!busy){
+                                    finder.proposal=updated;finder.invalidate()
+                                    if(updated==null){
+                                        follower=null;tip.text="Subject lost  ·  Tap to rescan"
+                                    }else if(follow.misses>0)tip.text="Hold steady  ·  Finding subject"
+                                    else tip.text="Tap frame to crop  ·  Shutter for full shot"
+                                }
+                                v.postDelayed(this,85)
+                            }
+                        }
+                    }
+                    return
+                }
+                if(!guide||locked||tutorial||counting||busy||touchingScout&&scouting||SystemClock.elapsedRealtime()<hintUntil){v.postDelayed(this,200);return}
                 if(scouting){
                     val view=finder
                     val ticket=director
@@ -1260,7 +1305,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                         input.recycle()
                         v.postDelayed({
                             if(lens===l&&active){
-                                if(scouting&&ticket===director&&!tutorial&&l.ready&&!locked&&!counting){
+                                if(scouting&&ticket===director&&!touchingScout&&!busy&&!tutorial&&l.ready&&!locked&&!counting){
                                     val current=runCatching{v.getBitmap(18,24)}.getOrNull()
                                     val moved=current!=null&&sceneChanged(reference,sample(current))
                                     current?.recycle()
@@ -1268,8 +1313,10 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                                         view.scanStart=0;view.invalidate();tip.text="Hold steady for Scout"
                                         v.postDelayed(this,220);return@postDelayed
                                     }
+                                    follower=candidate?.let{FollowCrop(p,it,subject)}
+                                    manualFrame=false
                                     locked=true;view.scanStart=0;view.proposal=candidate;view.invalidate()
-                                    tip.text=if(candidate==null)"No clear crop   ·   Rescan or shoot full" else "Found a shot  ·  Tap to reframe"
+                                    tip.text=if(candidate==null)"No clear crop   ·   Rescan or shoot full" else "Tap frame to crop  ·  Shutter for full shot"
                                 }
                                 v.postDelayed(this,180)
                             }
@@ -1281,7 +1328,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
                 if(frame==null){v.postDelayed(this,140);return}
                 val chosen=tap;tap=null
                 val engine=director
-                val limit=if(auto)gentleZoom(l.mega,l.maximum) else 1f
+                val limit=if(auto&&!finder.locked)gentleZoom(l.mega,l.maximum) else 1f
                 worker.execute{
                     val small=Bitmap.createScaledBitmap(frame,W,H,true)
                     val p=IntArray(W*H);small.getPixels(p,0,W,0,0,W,H)
@@ -1333,29 +1380,23 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
             else->"Framed  ·  Take the shot"
         }
         if(s.lost)locked=true
+        if(finder.locked)return
         if(q==null||!s.ready||low)return
-        val currentFinder=finder
-        currentFinder.postDelayed({
-            if(currentFinder===finder && locked && lens===l){
-                currentFinder.point=null;currentFinder.invalidate()
-                if(l.ready)tip.text="Tap the zoom value to reframe"
-            }
-        },2400)
-        locked=true;finder.locked=true
-
+        finder.locked=true
         val x=q.x.toFloat()/W;val y=q.y.toFloat()/H
-        if(z<=1.01f){l.aim(1f,x,y);return}
+        if(z<=1.01f){l.aim(l.zoom,x,y);return}
+        locked=true
         tip.text="Framing…"
         zoomAnimation=android.animation.ValueAnimator.ofFloat(1f,z).apply{
             duration=460
             addUpdateListener{
                 if(lens===l&&l.ready){
                     if(!l.aim(it.animatedValue as Float,x,y,true)){
-                        it.cancel();tip.text="Zoom unavailable  ·  Pinch to retry"
+                        it.cancel();locked=false;tip.text="Zoom unavailable  ·  Pinch to retry"
                     }
                     updateZoom()
                     if(it.animatedFraction>=.999f){
-                        finder.point=Spot(W/2,H/2);finder.invalidate()
+                        locked=false;finder.invalidate()
                         tip.text="Framed  ·  Take the shot or reset zoom"
                     }
                 }
@@ -1364,38 +1405,40 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
     }
     private var angle=90
-    fun decode(data:ByteArray,limit:Int):Bitmap{
+    private fun previewBudget()=(Runtime.getRuntime().maxMemory()/96).coerceIn(990000L,2600000L).toInt()
+    private fun decodeScale(w:Int,h:Int,limit:Int):Double {
+        val fraction=stabilized?.width()?:capturedCrop?.scale?:1f
+        return min(1.0,sqrt(limit.toDouble()/w/h)/fraction.coerceIn(.05f,1f))
+    }
+    @JvmOverloads fun decode(data:ByteArray,limit:Int,previewOnly:Boolean=false):Bitmap{
+        var rotate=false
         val raw=ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(data))){decoder,info,_->
             decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
             val a=info.size.width;val b=info.size.height
-            if(limit==990000){inputWidth=a;inputHeight=b}
-            val scale=min(1.0,sqrt(limit.toDouble()/a/b))
-            decoder.setTargetSize((a*scale).toInt().coerceAtLeast(1),(b*scale).toInt().coerceAtLeast(1))
+            if(previewOnly){inputWidth=a;inputHeight=b}
+            val s=decodeScale(a,b,limit)
+            val w=max(1,(a*s).toInt());val h=max(1,(b*s).toInt())
+            decoder.setTargetSize(w,h)
+            rotate=a>b&&angle%180!=0
+            // Crop in decoder coordinates, after scaling. Budget applies to the retained pixels.
+            val vw=if(rotate)h else w;val vh=if(rotate)w else h
+            val c=capturedCrop;val motion=stabilized
+            if(motion!=null||c!=null){
+                val scale=motion?.width()?:c!!.scale
+                val cw=(vw*scale).toInt().coerceIn(1,vw);val ch=(vh*scale).toInt().coerceIn(1,vh)
+                val left=motion?.let{(it.left*vw).roundToInt()}?:((c!!.left*vw)/W)
+                val x=(if(captureMirror&&motion==null)vw-cw-left else left).coerceIn(0,vw-cw)
+                val y=(motion?.let{(it.top*vh).roundToInt()}?:((c!!.top*vh)/H)).coerceIn(0,vh-ch)
+                decoder.setCrop(when{
+                    !rotate->Rect(x,y,x+cw,y+ch)
+                    angle==90->Rect(y,h-x-cw,y+ch,h-x)
+                    else->Rect(w-y-ch,x,w-y,x+cw)
+                })
+            }
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
         }
-        if(raw.width<=raw.height||angle%180==0)return cropPhoto(raw)
-        val portrait=Bitmap.createBitmap(raw,0,0,raw.width,raw.height,Matrix().apply{postRotate(angle.toFloat())},true)
-        if(raw!==portrait)raw.recycle()
-        return cropPhoto(portrait)
-    }
-    private fun cropPhoto(full:Bitmap):Bitmap{
-        stabilized?.let{
-            val w=(it.width()*full.width).roundToInt().coerceIn(1,full.width)
-            val h=(it.height()*full.height).roundToInt().coerceIn(1,full.height)
-            val x=(it.left*full.width).roundToInt().coerceIn(0,full.width-w)
-            val y=(it.top*full.height).roundToInt().coerceIn(0,full.height-h)
-            val out=Bitmap.createBitmap(full,x,y,w,h)
-            if(out!==full)full.recycle()
-            return out
-        }
-        val crop=capturedCrop?:return full
-        val w=max(1,(full.width*crop.scale).toInt());val h=max(1,(full.height*crop.scale).toInt())
-        val left=full.width*crop.left/W
-        val x=(if(captureMirror)full.width-w-left else left).coerceIn(0,full.width-w)
-        val y=(full.height*crop.top/H).coerceIn(0,full.height-h)
-        val out=Bitmap.createBitmap(full,x,y,w,h)
-        if(out!==full)full.recycle()
-        return out
+        if(!rotate)return raw
+        return Bitmap.createBitmap(raw,0,0,raw.width,raw.height,Matrix().apply{postRotate(angle.toFloat())},true).also{if(it!==raw)raw.recycle()}
     }
     fun openPhoto(data:ByteArray,rotation:Int,fromGallery:Boolean=false){
         if(fromGallery){stabilized=null;capturedCrop=null;capturedLook=Grade()}
@@ -1403,7 +1446,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         release();angle=rotation;page="decoding";busy=true;if(!imported&&::tip.isInitialized)tip.text="Preparing the photo…"
         worker.execute{
             val out=runCatching{
-                val image=decode(data,990000)
+                val image=decode(data,previewBudget(),true)
                 val sample=Bitmap.createScaledBitmap(image,144,192,true)
                 val p=IntArray(144*192)
                 sample.getPixels(p,0,144,0,0,144,192)
@@ -1615,7 +1658,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
         }
     }
     private var hintUntil=0L
-    private var jpegQuality=92
+    private var jpegQuality=98
     private var exportEdge=0
     private var timerSeconds=0
     private var counting=false
@@ -1770,7 +1813,7 @@ You may stop using FRAME at any time. These terms do not limit your statutory ri
     private fun exportSize():String{
         if(inputWidth<=0||inputHeight<=0)return if(exportEdge==0)"Maximum available resolution" else "Up to $exportEdge px"
         val limit=(Runtime.getRuntime().maxMemory()/24).coerceAtMost(13000000)
-        val s=min(1.0,sqrt(limit.toDouble()/inputWidth/inputHeight))
+        val s=decodeScale(inputWidth,inputHeight,limit.toInt())
         val landscape=inputWidth>inputHeight&&angle%180!=0
         val crop=stabilized?.width()?:capturedCrop?.scale?:1f
         val width=(((if(landscape)inputHeight else inputWidth)*s).toInt()*crop).toInt().coerceAtLeast(1)

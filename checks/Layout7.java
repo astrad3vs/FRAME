@@ -115,6 +115,12 @@ public class Layout7 {
         m.getFinder().setProposal(new Crop(18,24,1f,.7f));
         shot(root,"Scout19");
         var selected=m.getFinder().getProposal();
+        float bx=texture.getWidth()*.85f,by=texture.getHeight()*.85f;
+        texture.dispatchTouchEvent(MotionEvent.obtain(0,1,0,bx,by,0));
+        texture.dispatchTouchEvent(MotionEvent.obtain(0,2,2,bx-100,by-100,0));
+        texture.dispatchTouchEvent(MotionEvent.obtain(0,3,1,bx-100,by-100,0));
+        if(m.getFinder().getProposal().getScale()>=.69f)throw new AssertionError("resize handle");
+        m.getFinder().setProposal(selected);
         for(int a:new int[]{0,1})texture.dispatchTouchEvent(MotionEvent.obtain(0,1,a,5,5,0));
         if(!selected.equals(m.getFinder().getProposal()))throw new AssertionError("Scout outside tap");
         float midX=texture.getWidth()/2f,midY=texture.getHeight()/2f;

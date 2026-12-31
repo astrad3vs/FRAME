@@ -231,6 +231,10 @@ class Finder(ctx:Context):View(ctx){
             p.alpha=235;p.strokeWidth=dp*(1.2f+glow*2)
             c.drawRoundRect(window,radius,radius,p)
             if(expanded)return
+            p.style=Paint.Style.FILL;p.color=INK
+            c.drawCircle(right,bottom,9*dp,p)
+            p.color=MINT;c.drawCircle(right,bottom,7*dp,p)
+            p.style=Paint.Style.STROKE
             val mx=window.centerX();val my=window.centerY()
             p.strokeWidth=dp*1.2f;c.drawCircle(mx,my,10*dp,p)
             p.style=Paint.Style.FILL;c.drawCircle(mx,my,2.6f*dp,p)

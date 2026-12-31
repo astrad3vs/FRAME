@@ -26,7 +26,7 @@ def process(path):
 if __name__=='__main__':
     rng=np.random.default_rng(211)
     with mp.Pool(4,initializer=init) as pool:
-        for split,n in [('train',1000),('val',200)]:
+        for split,n in [('train',1800),('val',200)]:
             paths=sorted((Path(sys.argv[1])/split).glob('*/*.JPEG'))
             rng.shuffle(paths)
             samples=[]

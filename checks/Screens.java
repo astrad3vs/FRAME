@@ -28,6 +28,31 @@ public class Screens {
         return list;
     }
     void settle(){Shadows.shadowOf(Looper.getMainLooper()).idleFor(1,TimeUnit.SECONDS);}
+    @Test public void retainedResolution() throws Exception {
+        var c=Robolectric.buildActivity(Main.class);
+        c.get().setTheme(android.R.style.Theme_Material_NoActionBar);c.setup();
+        Main m=c.get();
+        var f=Main.class.getDeclaredField("capturedCrop");f.setAccessible(true);
+        f.set(m,new Crop(0,0,1f,.5f));
+        var b=Bitmap.createBitmap(1600,1200,Bitmap.Config.ARGB_8888);
+        var canvas=new Canvas(b);
+        canvas.drawColor(Color.GREEN);
+        var paint=new Paint();paint.setColor(Color.RED);
+        canvas.drawRect(0,600,800,1200,paint);
+        var out=new ByteArrayOutputStream();b.compress(Bitmap.CompressFormat.JPEG,99,out);
+        byte[] jpeg=out.toByteArray();
+        var angle=Main.class.getDeclaredField("angle");angle.setAccessible(true);angle.setInt(m,90);
+        var cropped=m.decode(jpeg,480000);
+        if(cropped.getWidth()!=600||cropped.getHeight()!=800||Color.red(cropped.getPixel(300,400))<220)throw new AssertionError("rotated crop lost pixels or changed position "+cropped.getWidth()+"x"+cropped.getHeight());
+        angle.setInt(m,270);
+        if(Color.green(m.decode(jpeg,480000).getPixel(300,400))<220)throw new AssertionError("270 crop");
+        angle.setInt(m,0);
+        f.set(m,new Crop(0,80,1f,.5f));
+        if(Color.red(m.decode(jpeg,480000).getPixel(400,300))<220)throw new AssertionError("upright crop");
+        var mirror=Main.class.getDeclaredField("captureMirror");mirror.setAccessible(true);mirror.setBoolean(m,true);
+        if(Color.green(m.decode(jpeg,480000).getPixel(400,300))<220)throw new AssertionError("mirror crop");
+        c.pause().stop().destroy();
+    }
     @Test public void review() throws Exception {
         var c=Robolectric.buildActivity(Main.class);c.get().setTheme(android.R.style.Theme_Material_NoActionBar);c.setup();
         Main m=c.get();

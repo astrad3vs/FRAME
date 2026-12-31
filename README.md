@@ -1,6 +1,12 @@
-# FRAME v0.22 · Android preview
+# FRAME v0.23 · Android preview
 
-**[Download FRAME 0.22 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.22/FRAME-0.22.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.23 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.23/FRAME-0.23.apk)** · Signed APK · Android 10+
+
+## Build 25 · Follow the shot
+
+- In Scout, let the gold box follow the subject as you approach. Drag the box to pin it or pull the bottom-right dot to resize it. Tap inside to preview the crop. The shutter keeps the full camera frame unless you deliberately pin, resize, select a crop size or expand the suggestion. Rescan starts fresh. Save full original retains the original camera JPEG, including any camera zoom.
+- Director and Scout now check a patch at multiple sizes. Director continues checking after alignment. A brief miss holds the last Scout box. A sustained loss clears it so a stale crop cannot be applied. Plain surfaces, large jumps, occlusion and changes in viewpoint can still break tracking.
+- Preview and export now budget pixels for the selected region. The editor requests up to 2.6 MP depending on memory. At 3× and higher, FRAME requests reduced edge enhancement if available. New defaults are JPEG 100 for capture and 98 for edited copies. Explicit capture preferences remain in effect. Digital zoom cannot recover detail beyond the captured signal.
 
 ## Build 24 · Vision and photo critique
 
@@ -150,22 +156,24 @@ Open **Film** to choose Clean, Chrome, Portra, Coast or Noir and set strength. B
 
 The editor now opens on **Adjust** with all tools visible. **Relight** places a local light. **Compare** gives the edited RGB histogram its own space below the image. The divider changes the view without recalculating the graph. The histogram button hides or restores it. The graph is on by default for new installs and respects your saved preference.
 
-## Scout · experimental camera mode in 0.6
-
-Select **Scout**, aim and hold still. Its gold rectangle marks the suggested crop and stays in place. Tap Rescan after moving the phone. Take the shot manually. Save the Scout crop or choose **Save full original**. Save twice to keep both. The automatic crop keeps 70% of each axis, about 49% of the decoded pixels, without upscaling. Shooting before the rectangle appears keeps the full photo. A moving subject can leave the frame. Camera-specific preview and JPEG alignment need real device checks.
+## Scout scoring and tracking
 
 FRAME's own 24 → 16 → 1 neural ranker uses brightness, contrast, saturation, fine edges, colour cast and clipping measured over four regions. The app evaluates a 5 × 5 grid, excluding likely central glare. NIMA reranks up to three finalists including the centre when eligible. Director also uses the small model when comparing recognised objects. Face and tap priorities remain intact.
 
 ### Model and evaluation
 
-The neural weights were trained from scratch with Adam on within-image deviations from the average NIMA score. Training used 9,000 crops of 1,000 photos sampled from the training split of [fast.ai Imagenette2-160](https://github.com/fastai/imagenette). No user photos were used. The model is distilled from a pretrained teacher. This is a small, object-centric dataset with limited coverage of photographic styles.
+The neural weights were trained from scratch with Adam on within-image deviations from the average NIMA score. Training used 16,200 crops of 1,800 photos sampled from the training split of [fast.ai Imagenette2-160](https://github.com/fastai/imagenette). No user photos were used. The model is distilled from a pretrained teacher. This is a small, object-centric dataset with limited coverage of photographic styles.
 
-On 200 separate validation photos with nine candidates each, the small model alone agreed with NIMA on 57.875% of pairs and selected its favourite on 38 of 200 photos. Mean NIMA score was 3.411 for its choices, 3.355 for centre crops and 3.376 across all candidates. These numbers measure the student's agreement with the teacher. They do not evaluate the complete 25-position mode or human preferences.
+On 200 separate validation photos with nine candidates each, the small model alone agreed with NIMA on 60.93% of pairs and selected its favourite on 45 of 200 photos. Mean NIMA score was 3.423 for its choices, 3.355 for centre crops and 3.376 across all candidates. These numbers measure the student's agreement with the teacher. They do not evaluate the complete 25-position mode or human preferences.
 
 To reproduce, extract Imagenette2-160 and create an empty working directory outside the project. From the project root with ai-edge-litert, NumPy and Pillow installed, run
 
     python training/score_crops.py /path/to/imagenette2-160 /path/to/work
     OPENBLAS_NUM_THREADS=1 python training/fit_crops.py /path/to/work
+
+Run `python training/track.py /path/to/work` to fit the independent match-confidence classifier. Training uses patches from the first 1,000 photos with simulated zoom, exposure, noise and displacement plus random high-frequency patterns. This does not retrain EfficientDet or NIMA.
+
+To reproduce the scale replay, run checks/Eval25.java with the production classes and Kotlin standard library on the classpath and the work directory as its argument. It generates 10 frames per validation photo with a centred patch moving one pixel per frame while magnification increases to 2×. The scale matcher stayed within four pixels (Manhattan distance on a 120 × 160 grid) on all frames for 189/200 photos. This tests simulated motion in a fixed scene. Physical device tests are pending.
 
 The second script regenerates CropWeights.kt. Compile checks/CropParity.kt with the same production Kotlin files in checks/run.sh and pass the work directory to CropParityKt. The largest absolute deviation from Python on 1,800 test crops was below 0.000001.
 
@@ -202,7 +210,7 @@ There are 61 adjustment values. Hue needs a nonzero tone amount. The look decode
 | --- | --- |
 | Subjects | EfficientDet-Lite0 runs locally through LiteRT. Android FaceDetector checks for faces. Manual taps take priority. The detector has a limited vocabulary, so trees and wardrobes depend on visual contrast or a tap. |
 | Reflections | A logistic classifier trained on simulated patches plus clipping and brightness checks filters likely glare. Reflected faces, pale objects and dim reflections remain difficult. |
-| Tracking | Up to nine high-contrast anchor patches vote on subject motion. A one-pixel dead zone suppresses jitter on the tracking grid. After three missed matches the guide pauses for manual selection. Featureless surfaces, fast pans and large scale changes can still break lock. |
+| Tracking | A scale search complements up to nine high-contrast patches voting on subject motion. A one-pixel dead zone suppresses jitter on the tracking grid. After three missed matches the guide pauses for manual selection. Featureless surfaces, fast pans and large scale changes can still break lock. |
 | Composition | The pretrained MobileNet NIMA model rates up to three candidate crops when multiple objects compete. Detection confidence, position and area also matter. At steady lock, NIMA compares the frame and proposed crop. A materially worse crop is skipped. Digital zoom is capped at 1.45× and depends on camera limits. |
 | Auto | Whole-frame and subject tones, neutral colours and saturation determine a starting correction. NIMA compares five versions on a 224 × 224 preview. Small score differences favour the base correction. A Basic label indicates the fallback if NIMA fails. Aesthetic predictions reflect training preferences and may disagree with yours. |
 | Personal Auto | Off by default. Under **⋯ → Enable personal Auto**, opt in to learning from a manually corrected save. The first qualifying save per open photo contributes five scene statistics and ten bounded Light and Colour adjustments relative to standard Auto. Local kernel regression gives greater weight to recent, similar scenes. Up to 48 examples are retained without photos. Pause or clear them at any time. Tap Auto again to use new settings. |

@@ -56,3 +56,82 @@ class MotionLock(p:IntArray,private val origin:Spot){
 
 fun rankSpot(s:Spot,aesthetic:Float):Float =
     s.score+min(.18f,s.area)-abs(s.x-60)*.001f+(aesthetic-5f).coerceIn(-2f,2f)*.22f
+
+// Search a fixed reference at several magnifications. Never train on a missed frame.
+class ScaleLock(p:IntArray, val anchor:Spot) {
+    private val src=DoubleArray(169)
+    private val scratch=DoubleArray(169)
+    private val avg:Double
+    private val dev:Double
+    var x=anchor.x;private set
+    var y=anchor.y;private set
+    var scale=1.0;private set
+    private fun read(p:IntArray,cx:Int,cy:Int,d:IntArray,out:DoubleArray):Double {
+        var sum=0.0
+        for(j in 0..12){
+            val row=(cy+d[j]).coerceIn(0,H-1)*W
+            for(i in 0..12){
+                val g=luma(p[row+(cx+d[i]).coerceIn(0,W-1)]).toDouble()
+                out[13*j+i]=g;sum+=g
+            }
+        }
+        return sum/169
+    }
+    init {
+        avg=read(p,x,y,IntArray(13){(it-6)*2},src)
+        for(i in src.indices)src[i]-=avg
+        dev=sqrt(src.sumOf{it*it}/169)
+    }
+    fun next(p:IntArray):Spot?{
+        if(dev<8)return null
+        var confidence=Double.NEGATIVE_INFINITY;var best=Double.NEGATIVE_INFINITY;var bx=x;var by=y;var bs=scale
+        fun search(z:Double,cx:Int,cy:Int,r:Int,step:Int){
+            if(z !in .65..3.6)return
+            val offsets=IntArray(13){((it-6)*2*z).roundToInt()}
+            for(j in cy-r..cy+r step step)for(i in cx-r..cx+r step step){
+                if(i !in 4 until W-4||j !in 4 until H-4)continue
+                val mean=read(p,i,j,offsets,scratch)
+                var sq=0.0;var cross=0.0;var err=0.0
+                for(k in src.indices){
+                    val b=scratch[k]-mean
+                    sq+=b*b;cross+=src[k]*b;err+=abs(src[k]-b)
+                }
+                val sd=sqrt(sq/169)
+                if(sd<5)continue
+                val w=trackWeights
+                val score=w[4]+w[0]*cross/(169*dev*sd)+w[1]*abs(avg-mean)/64+
+                    w[2]*abs(ln((dev+1)/(sd+1)))+w[3]*err/(169*32)
+                if(score< -4.0)continue
+                val rank=score-.027*(abs(i-x)+abs(j-y))-.38*abs(ln(z/scale))
+                if(rank>best){best=rank;confidence=score;bx=i;by=j;bs=z}
+            }
+        }
+        for(f in doubleArrayOf(1.0,1.09,1.18,.87,1.34,1.6)){search(scale*f,x,y,12,2);search(scale*f,x,y,4,1)}
+        val px=bx;val py=by;val s=bs
+        for(k in -6..6)search(s*(1+k*.02),px,py,2,1)
+        if(confidence<1.386294&&!(confidence> -1.2&&abs(bx-x)+abs(by-y)<=4&&bs/scale in .8..1.28&&dev>32))return null
+        if(abs(bx-x)>1||abs(by-y)>1){x=bx;y=by}
+        scale=bs
+        return anchor.copy(x=x,y=y,area=(anchor.area*bs*bs).toFloat().coerceAtMost(1f))
+    }
+}
+
+class FollowCrop(p:IntArray,private val first:Crop,subject:Spot?=null){
+    private val cx=first.left+W*first.scale/2
+    private val cy=first.top+H*first.scale/2
+    private val anchor=subject?:Spot(cx.roundToInt(),cy.roundToInt())
+    private val match=ScaleLock(p,anchor)
+    private var last=first
+    var misses=0; private set
+    fun next(p:IntArray):Crop?{
+        if(match.next(p)==null){misses++;return if(misses<=4)last else null}
+        misses=0
+        val z=match.scale.toFloat()
+        val size=(first.scale*z).coerceIn(.25f,1f)
+        val side=if(abs(last.scale-size)<.035f)last.scale else size
+        val left=(match.x+(cx-anchor.x)*z-W*side/2).roundToInt().coerceIn(0,(W*(1-side)).roundToInt())
+        val top=(match.y+(cy-anchor.y)*z-H*side/2).roundToInt().coerceIn(0,(H*(1-side)).roundToInt())
+        last=first.copy(left=left,top=top,scale=side)
+        return last
+    }
+}

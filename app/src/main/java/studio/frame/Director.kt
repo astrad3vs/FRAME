@@ -32,6 +32,7 @@ fun glare(p:IntArray,x:Int,y:Int):Boolean{
 class Director {
     private var target:Spot?=null
     private var tracker:MotionLock?=null
+    private var scaleLock:ScaleLock?=null
     private var hits=0
     private var misses=0
     private var steady=0
@@ -79,10 +80,11 @@ class Director {
             last=s
             if(hits<2&&tap==null)return Suggestion(null,light)
             val t=s.copy(x=s.x.coerceIn(10,W-11),y=s.y.coerceIn(10,H-11))
-            manual=tap!=null;target=t;tracker=MotionLock(p,t);misses=0;steady=0;paused=false
+            manual=tap!=null;target=t;tracker=MotionLock(p,t);scaleLock=ScaleLock(p,t);misses=0;steady=0;paused=false
             return Suggestion(t,light)
         }
-        val cur=tracker?.next(p,old)
+        val growing=scaleLock?.next(p)
+        val cur=if(growing!=null&&abs(scaleLock!!.scale-1)>.12)growing else tracker?.next(p,old)?:growing
         if(cur==null||(!manual&&glare(p,cur.x,cur.y))){
             steady=0
             if(++misses>=3){target=null;tracker=null;paused=true;hits=0;return Suggestion(null,light,lost=true)}
