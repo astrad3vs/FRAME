@@ -6,50 +6,13 @@ import android.view.*
 import android.widget.*
 import kotlin.math.*
 
-const val SURFACE=0xff141416.toInt()
-const val RAISED=0xff232326.toInt()
-const val CHOSEN=0xff36312a.toInt()
-// Translucent material with a cool rim and warm lower reflection. Keep the photo untouched.
+const val SURFACE=0xff191918.toInt()
+const val RAISED=0xff252522.toInt()
+const val CHOSEN=0xff403422.toInt()
 fun Main.surface(color:Int=SURFACE,radius:Int=18)=pill(color).apply{
     cornerRadius=dp(radius).toFloat()
-    setStroke(maxOf(1,dp(1)),0x23ffffff)
 }
 
-class GlassField(ctx:Context):View(ctx){
-    private val p=Paint(Paint.ANTI_ALIAS_FLAG)
-    private var light:Shader?=null
-    private val drift=Matrix()
-    var phase=1f
-        set(value){field=value;invalidate()}
-    override fun onSizeChanged(w:Int,h:Int,oldW:Int,oldH:Int){
-        if(w==0||h==0)return
-        val blue=RadialGradient(w*.04f,h*.07f,w*.84f,0x233d4656.toInt(),0x001c295c,Shader.TileMode.CLAMP)
-        val amber=RadialGradient(w*.97f,h*.97f,w*.89f,0x523b2914.toInt(),0x00271719,Shader.TileMode.CLAMP)
-        val teal=RadialGradient(w*.1f,h*.85f,w*.60f,0x1915191e,0x000e3145,Shader.TileMode.CLAMP)
-        light=ComposeShader(ComposeShader(blue,amber,PorterDuff.Mode.SCREEN),teal,PorterDuff.Mode.SCREEN)
-    }
-    override fun onDraw(c:Canvas){
-        c.drawColor(0xff080809.toInt())
-        drift.setTranslate(width*.26f*(phase-1f),height*.12f*(1f-phase))
-        light?.setLocalMatrix(drift);p.shader=light;c.drawPaint(p)
-    }
-}
-fun Main.glass(body:FrameLayout){
-    val light=GlassField(this)
-    body.addView(light,0,FrameLayout.LayoutParams(-1,-1))
-    if(android.animation.ValueAnimator.areAnimatorsEnabled()){
-        light.phase=0f
-        val sweep=android.animation.ValueAnimator.ofFloat(0f,1f).apply{
-            duration=820
-            interpolator=android.view.animation.DecelerateInterpolator()
-            addUpdateListener{light.phase=it.animatedFraction}
-        }
-        light.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
-            override fun onViewAttachedToWindow(v:View){sweep.start()}
-            override fun onViewDetachedFromWindow(v:View){sweep.cancel()}
-        })
-    }
-}
 fun Main.section(title:String)=label(title.uppercase(),12,sand,true).apply{
     setPadding(dp(6),0,0,0);typeface=Typeface.create("sans-serif-medium",0)
 }
@@ -132,17 +95,25 @@ fun Main.indicator(active:Boolean)=android.graphics.drawable.LayerDrawable(array
 )).apply{setLayerInset(0,dp(1),dp(5),dp(1),dp(5))}
 
 fun Main.pressMotion(v:View){
-    if(!android.animation.ValueAnimator.areAnimatorsEnabled())return
-    v.setOnTouchListener{view,event->
-        if(event.actionMasked==0)view.animate().scaleX(.92f).scaleY(.94f).setInterpolator(android.view.animation.DecelerateInterpolator()).setDuration(85).start()
-        if(event.actionMasked==1||event.actionMasked==3)view.animate().scaleX(1f).scaleY(1f).setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).setDuration(310).start()
+    v.setOnTouchListener { view, event ->
+        val down = event.actionMasked == MotionEvent.ACTION_DOWN
+        if (down || event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                val target = if (down) .97f else 1f
+                view.animate().scaleX(target).scaleY(target).setStartDelay(0)
+                    .setInterpolator(UiMotion.out).setDuration(if (down) 100L else 160L).start()
+            } else {
+                view.scaleX = 1f
+                view.scaleY = 1f
+            }
+        }
         false
     }
 }
 
 // Vector studies drawn in a shared 100 × 64 coordinate system.
 class ModeArt(ctx:Context,val artIndex:Int):View(ctx){
-    val tint=intArrayOf(0xfff4cb81.toInt(),0xffff845f.toInt(),0xfff7afa5.toInt(),0xff8bd6bb.toInt(),0xffc0b1f6.toInt(),0xffc3dd78.toInt(),0xff86aaff.toInt(),0xffff7779.toInt(),0xff83ddec.toInt())[artIndex]
+    var tint=WHITE
     private val pen=Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(c:Canvas){
         c.save()
@@ -180,23 +151,17 @@ fun Main.modeCards(active:String,select:(String)->Unit){
                 val art=ModeArt(this@modeCards,k)
                 val selected=name==active
                 val tile=row(true).apply{
-                    background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        intArrayOf((art.tint and 0xffffff) or 0x4a000000,0xff16161f.toInt())).apply{
-                        cornerRadius=dp(18).toFloat();setStroke(dp(if(selected)2 else 1),if(selected)MINT else 0x34ffffff)
-                    }
+                    art.tint=if(selected)MINT else WHITE
+                    background=surface(if(selected)CHOSEN else RAISED,12)
                     addView(art,dp(72),dp(46))
                     slot(label(name,15,if(selected)MINT else WHITE).apply{typeface=Typeface.DEFAULT_BOLD},26)
-                    slot(label(notes[k],12,art.tint).apply{maxLines=2},32)
+                    slot(label(notes[k],12,sand).apply{letterSpacing=0f;maxLines=2},32)
                     contentDescription=name
                     isSelected=selected
                     setOnClickListener{dlg.dismiss();select(name)}
                     pressMotion(this)
-                    if(android.animation.ValueAnimator.areAnimatorsEnabled()){
-                        alpha=0f;translationY=dp(14).toFloat()
-                        animate().alpha(1f).translationY(0f).setStartDelay(k*26L).setDuration(240).start()
-                    }
                 }
-                addView(tile,LinearLayout.LayoutParams(0,dp(118),1f).apply{setMargins(dp(3),0,dp(3),0)})
+                addView(tile,LinearLayout.LayoutParams(0,dp(118),1f).apply{setMargins(dp(4),0,dp(4),0)})
             }
         },125)
         slot(label("Still looks stay editable. Master saves a full-quality JPEG. Cinema uses the closest available frame rate.",13,sand,true),68)
@@ -204,10 +169,7 @@ fun Main.modeCards(active:String,select:(String)->Unit){
 }
 
 // Separate the instrument surface from the canvas without outlining every button.
-fun Main.studioPanel(radius:Int=18)=android.graphics.drawable.GradientDrawable(
-    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-    intArrayOf(0xff29292b.toInt(),0xff18181a.toInt(),0xff101011.toInt())
-).apply{
+fun Main.studioPanel(radius:Int=18)=pill(SURFACE).apply{
     val r=dp(radius).toFloat()
     cornerRadii=floatArrayOf(r,r,r,r,0f,0f,0f,0f)
 }

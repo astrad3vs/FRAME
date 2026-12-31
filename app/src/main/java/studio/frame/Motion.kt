@@ -17,7 +17,7 @@ fun Main.expandCrop(view:TextureView,crop:Crop){
     tip.text="TAKE THE PHOTO  ·  Tap to return"
     updateZoom()
     zoomAnimation=ValueAnimator.ofFloat(0f,1f).apply{
-        duration=610;interpolator=PathInterpolator(.2f,.7f,.2f,1f)
+        duration=UiMotion.ZOOM;interpolator=UiMotion.out
         addUpdateListener{
             val f=it.animatedValue as Float
             // The moving window touches the same image pixels through the entire zoom.
@@ -31,22 +31,22 @@ fun Main.expandCrop(view:TextureView,crop:Crop){
     }
 }
 
-fun FrameLayout.sweep(){
-    val light=object:View(context){
-        val p=Paint()
-        override fun onDraw(c:Canvas){
-            val w=width.toFloat()
-            p.shader=LinearGradient(0f,0f,w,0f,intArrayOf(0,0x1affd997,0x84fffbee.toInt(),0x12ffffff,0),
-                floatArrayOf(0f,.42f,.5f,.55f,1f),Shader.TileMode.CLAMP)
-            c.drawPaint(p)
+object UiMotion {
+    val out = PathInterpolator(.23f, 1f, .32f, 1f)
+    val drawer = PathInterpolator(.32f, .72f, 0f, 1f)
+    const val ZOOM = 260L
+
+    fun enter(view: View, offset: Float = 0f, time: Long = 200L) {
+        view.animate().cancel()
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            view.alpha = 1f
+            view.translationY = 0f
+            return
         }
-    }
-    post{
-        if(!isAttachedToWindow)return@post
-        addView(light,1,FrameLayout.LayoutParams(width/2,height*2,Gravity.CENTER))
-        light.rotation=19f;light.translationX=-width.toFloat()
-        light.animate().translationX(width.toFloat()).setDuration(870).setStartDelay(100)
-            .withEndAction{removeView(light)}.start()
+        view.alpha = 0f
+        view.translationY = offset
+        view.animate().alpha(1f).translationY(0f).setStartDelay(0)
+            .setInterpolator(if (offset == 0f) out else drawer).setDuration(time).start()
     }
 }
 
@@ -60,7 +60,7 @@ class ZoomWheel(ctx:android.content.Context):View(ctx){
     private val travel get()=kotlin.math.ln(high/low).coerceAtLeast(.001f)
     override fun onDraw(c:Canvas){
         val x=width*.5f;val y=height*2.3f
-        p.color=0xe0121420.toInt();c.drawCircle(x,y,y,p)
+        p.color=0xe00c0c0b.toInt();c.drawCircle(x,y,y,p)
         val at=kotlin.math.ln(value/low)/travel
         p.textAlign=Paint.Align.CENTER;p.textSize=12*d
         for(i in 0..40){

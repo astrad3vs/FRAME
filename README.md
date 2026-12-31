@@ -1,6 +1,13 @@
-# FRAME v0.23 · Android preview
+# FRAME v0.24 · Android preview
 
-**[Download FRAME 0.23 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.23/FRAME-0.23.apk)** · Signed APK · Android 10+
+**[Download FRAME 0.24 for Android](https://github.com/astrad3vs/FRAME/releases/download/v0.24/FRAME-0.24.apk)** · Signed APK · Android 10+
+
+## Build 26 · Camera controls
+
+- The viewfinder stays in place when switching quick controls. Compact layouts keep Presets in the toolbar. Photo, Director, Scout and all nine More modes remain available.
+- Tap a zoom ratio to select it. Tap the selected gold ratio or 1× to reset. Hold any ratio to open the zoom dial or Scout crop choices. At intermediate zoom levels the gold reset key shows the current value.
+- Neutral surfaces, a simpler shutter, and a single sheet entrance replace the moving background and staggered tiles. Crop and automatic framing transitions take 260 ms at default animation speed. Opening a photo no longer scales or sweeps light across it.
+- Camera capture, offline models and export processing are unchanged in this release.
 
 ## Build 25 · Follow the shot
 

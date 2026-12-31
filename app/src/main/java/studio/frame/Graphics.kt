@@ -7,8 +7,8 @@ import android.os.SystemClock
 import kotlin.math.*
 
 const val MINT=0xffffcc74.toInt()
-const val WHITE=0xfffaf9f6.toInt()
-const val INK=0xff09090a.toInt()
+const val WHITE=0xfff5f1e8.toInt()
+const val INK=0xff0c0c0b.toInt()
 
 // Aperture brackets are shared by the wordmark, the guide and the focus animation.
 fun brackets(c:Canvas,p:Paint,x:Float,y:Float,r:Float){
@@ -34,7 +34,7 @@ class Badge(context:Context,val kind:String):View(context){
         p.color=if(lit)MINT else WHITE
         p.style=Paint.Style.STROKE;p.strokeWidth=1.7f;p.strokeCap=Paint.Cap.ROUND
         if(kind=="gallery"||kind=="flip"){
-            p.style=Paint.Style.FILL;p.color=0xff24262a.toInt();c.drawCircle(0f,0f,23f,p)
+            p.style=Paint.Style.FILL;p.color=RAISED;c.drawCircle(0f,0f,23f,p)
             p.style=Paint.Style.STROKE;p.color=WHITE
         }
         when(kind){
@@ -113,21 +113,16 @@ class Badge(context:Context,val kind:String):View(context){
                 p.style=Paint.Style.FILL;c.drawCircle(0f,0f,2.7f,p)
             }
             "shutter"->{
-                p.strokeWidth=1.25f
-                p.shader=SweepGradient(0f,0f,intArrayOf(MINT,WHITE,0xffb98846.toInt(),WHITE,MINT),null)
-                c.drawCircle(0f,0f,22f,p);p.shader=null
-                repeat(32){i->
-                    p.color=if(i%4==0)MINT else 0x75ffffff
-                    c.drawLine(24f,0f,if(i%4==0)27f else 25f,0f,p);c.rotate(11.25f)
-                }
+                p.color=if(video)WHITE else MINT
+                p.strokeWidth=1.6f
+                c.drawCircle(0f,0f,25f,p)
                 p.style=Paint.Style.FILL
-                p.alpha=255
                 if(video){
                     p.color=0xffff535a.toInt()
                     if(recording)c.drawRoundRect(-9f,-9f,9f,9f,3f,3f,p) else c.drawCircle(0f,0f,18f,p)
                 }else{
-                    p.shader=LinearGradient(-14f,-16f,16f,18f,intArrayOf(WHITE,0xfff9f4e9.toInt(),0xffffd791.toInt()),null,Shader.TileMode.CLAMP)
-                    c.drawCircle(0f,0f,18f,p);p.shader=null
+                    p.color=WHITE
+                    c.drawCircle(0f,0f,21f,p)
                 }
             }
             "help"->{

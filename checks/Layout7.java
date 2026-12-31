@@ -28,6 +28,38 @@ public class Layout7 {
         return list;
     }
     void settle(){Shadows.shadowOf(Looper.getMainLooper()).idleFor(1,TimeUnit.SECONDS);}
+    @Test @Config(qualifiers="w320dp-h640dp-xhdpi")
+    public void narrowZoom() throws Exception {
+        var c=Robolectric.buildActivity(Main.class);
+        Main m=c.get();
+        m.setTheme(android.R.style.Theme_Material_NoActionBar);
+        c.setup();m.setCameraGranted(true);m.live();settle();
+        View root=m.getWindow().getDecorView();
+        Lens lens=m.getLens();
+        lens.setMaximum(8f);
+        tap(root,"Scout");settle();
+        var bar=(ViewGroup)m.getZoomLabel().getParent();
+        if(bar.getChildCount()!=4)throw new AssertionError("missing stops");
+        for(float z:new float[]{1f,2f,3.25f,4f,8f,1f,8f}){
+            lens.setZoom(z);m.updateZoom();settle();
+            HashSet<String> values=new HashSet<>();
+            int selected=0;
+            for(int i=0;i<bar.getChildCount();i++){
+                var key=(TextView)bar.getChildAt(i);
+                if(!values.add(key.getText().toString()))throw new AssertionError("duplicate zoom label");
+                if(key.getWidth()<m.dp(48)||key.getHeight()<m.dp(48))throw new AssertionError("small key");
+                if(key.isSelected()){
+                    selected++;
+                    if(Float.parseFloat(key.getText().toString().replace("×",""))!=z)throw new AssertionError("wrong stop");
+                }
+            }
+            if(selected!=1)throw new AssertionError("zoom selection");
+        }
+        shot(root,"Scout26");
+        if(!bar.getChildAt(3).performLongClick())throw new AssertionError("crop shortcut");
+        tap(dialog(),"Done");settle();
+        c.pause().stop().destroy();
+    }
     @Test public void session() throws Exception {
         var auth=Main.class.getDeclaredMethod("onActivityResult",int.class,int.class,Intent.class);auth.setAccessible(true);
         var c=Robolectric.buildActivity(Main.class);
